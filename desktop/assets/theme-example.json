@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "name": "CPU and GPU example",
+  "description": "A starting layout with an optional PNG background.",
+  "descriptionFr": "Un modèle de départ avec fond PNG facultatif.",
+  "backgroundColor": "#0b1518",
+  "panelColor": "#15242a",
+  "accent": "#7de9c4",
+  "widgets": [
+    { "type": "text", "rect": [16, 12, 275, 34], "value": "CPU / GPU", "size": 20 },
+    { "type": "text", "rect": [343, 12, 120, 34], "metric": "clock", "size": 20 },
+    { "type": "panel", "rect": [16, 56, 216, 166] },
+    { "type": "panel", "rect": [248, 56, 216, 166] },
+    { "type": "text", "rect": [31, 68, 182, 24], "value": "CPU", "size": 17, "color": "#7de9c4" },
+    { "type": "text", "rect": [263, 68, 182, 24], "value": "GPU", "size": 17, "color": "#7de9c4" },
+    { "type": "text", "rect": [31, 99, 182, 57], "metric": "cpu_temp", "unit": " °C", "size": 36 },
+    { "type": "text", "rect": [263, 99, 182, 57], "metric": "gpu_temp", "unit": " °C", "size": 36 },
+    { "type": "text", "rect": [31, 162, 182, 27], "metric": "cpu_usage", "label": "CPU ", "unit": "%", "size": 15 },
+    { "type": "text", "rect": [263, 162, 182, 27], "metric": "gpu_usage", "label": "GPU ", "unit": "%", "size": 15 },
+    { "type": "bar", "rect": [31, 195, 182, 12], "metric": "cpu_usage", "max": 100 },
+    { "type": "bar", "rect": [263, 195, 182, 12], "metric": "gpu_usage", "max": 100 },
+    { "type": "text", "rect": [16, 238, 205, 26], "metric": "ram_percent", "label": "RAM ", "unit": "%", "size": 16 },
+    { "type": "spark", "rect": [16, 271, 448, 32], "metric": "ram_percent", "max": 100 }
+  ]
+}

@@ -15,7 +15,9 @@ int main(int argc, char **argv)
         qInfo().noquote() << message;
     });
     display.start();
-    display.configure(port, REVA_LANDSCAPE, 30, true);
+    int brightness = 30;
+    bool powered = true;
+    display.configure(port, REVA_LANDSCAPE, brightness, powered);
     QImage frame(480, 320, QImage::Format_RGB32);
     frame.fill(qRgb(255, 0, 0));
     display.submit(frame, true);
@@ -26,7 +28,11 @@ int main(int argc, char **argv)
             display.stop();
             app.quit();
         } else if (command == '0' || command == '1') {
-            display.configure(port, REVA_LANDSCAPE, 30, command == '1');
+            powered = command == '1';
+            display.configure(port, REVA_LANDSCAPE, brightness, powered);
+        } else if (command == 'B') {
+            brightness = 45;
+            display.configure(port, REVA_LANDSCAPE, brightness, powered);
         } else if (command == 'P') {
             frame.setPixel(479, 319, qRgb(0, 255, 0));
             display.submit(frame, false);

@@ -14,7 +14,7 @@ Close the manufacturer's application or any running Python dashboard before open
 ## Use the dashboard
 
 - **System tray.** Open the window, turn the screen on or off, pick a brightness preset or change the active theme. This menu is available on desktops that provide a system tray. Close the window to leave the app in the tray, or use **Quit** to release the port.
-- **Display controls.** Choose automatic or manual port detection, set orientation, adjust brightness from 0 to 50% and choose a refresh interval. Portrait modes rotate the landscape composition. **Clear & pause** clears the screen until you resume, re-enable the screen or apply a theme. **Reset** re-identifies the screen after it restarts.
+- **Display controls.** Choose automatic or manual port detection, set orientation, adjust screen brightness from 0 to 50% with the slider or percentage field, and choose a refresh interval. Portrait modes rotate the landscape composition. **Clear & pause** clears the screen until you resume, re-enable the screen or apply a theme. **Reset** re-identifies the screen after it restarts.
 - **Preview.** Select a theme to preview it with current readings. **Apply theme** sends it to the LCD. You can also launch with `--preview-only` to use the theme interface without opening USB serial. Use `--start-minimized` to start in the tray when available.
 - **Language.** Use **Display → Language** or **Écran → Langue** to switch between English and French. The app reloads the window and remembers your choice. On first launch, it uses the installer language or the system language for a portable build.
 
@@ -24,7 +24,9 @@ On Windows, the sensor bridge looks for Intel package or core temperatures and A
 
 ## Import a theme
 
-Use **Import** and select either a PNG for a static screen or a version 1 JSON manifest for a live layout. A manifest can reference a PNG next to it. The app copies the theme to its own data directory and previews it. Press **Apply theme** to activate it. The bundled native layouts for Cyber, Apollo Core and BIOS Demon Core live in [assets](assets).
+Use **Preview a file…** and select a PNG for a static screen or a version 1 JSON manifest for a live layout. A manifest can reference a PNG next to it. The app checks the layout, metrics and artwork, then shows the staged result in the current orientation. Switch **Use sample data** on to check the layout even when readings are unavailable. **Add to library** saves the validated content. Then select **Apply theme** to send it to the LCD.
+
+The **Help** tab includes the PNG and JSON walkthrough in English and French. You can preview the sample directly or save [its JSON source](assets/theme-example.json) as a starting point. The bundled native layouts for Cyber, Apollo Core and BIOS Demon Core live in [assets](assets).
 
 For layouts from the manufacturer's software, import the PNG background and describe its live widgets in a JSON manifest. The manufacturer's proprietary theme files require conversion.
 

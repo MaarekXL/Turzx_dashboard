@@ -4,8 +4,10 @@
 #include <QMainWindow>
 #include <QThread>
 #include <memory>
+#include <optional>
 
 class QAction;
+class QCheckBox;
 class QCloseEvent;
 class QComboBox;
 class QDoubleSpinBox;
@@ -14,7 +16,9 @@ class QMenu;
 class QPushButton;
 class QSettings;
 class QSlider;
+class QSpinBox;
 class QSystemTrayIcon;
+class QTabWidget;
 class QTimer;
 class Preview;
 
@@ -41,11 +45,15 @@ protected:
 
 private:
     void buildUi(const QString &language);
+    QWidget *buildHelpPage();
     void setupTray();
     void loadSettings();
     void saveSettings();
     void activateTheme(int index);
-    void importFromFile();
+    void choosePreviewFile();
+    void previewFile(const QString &filePath);
+    void savePreview();
+    void dismissPreview();
     void populateThemes(int selected);
     void refreshPorts();
     void deviceStatus(const QString &text, bool connected);
@@ -59,18 +67,20 @@ private:
     QString themesDirectory_;
     std::unique_ptr<QSettings> settings_;
     QList<Theme> themes_;
+    std::optional<ThemeDraft> draft_;
     Snapshot snapshot_ = Sensors::demo();
     History history_;
     QThread displayThread_;
     QThread sensorsThread_;
     QTimer *refresh_ = nullptr;
+    QTabWidget *tabs_ = nullptr;
     QComboBox *themePicker_ = nullptr;
     QComboBox *portPicker_ = nullptr;
     QComboBox *orientation_ = nullptr;
     QComboBox *gpuPicker_ = nullptr;
     QLabel *description_ = nullptr;
     QLabel *activeLabel_ = nullptr;
-    QLabel *brightnessLabel_ = nullptr;
+    QLabel *validationLabel_ = nullptr;
     QLabel *connectionLabel_ = nullptr;
     QLabel *sensorLabel_ = nullptr;
     Preview *preview_ = nullptr;
@@ -79,7 +89,10 @@ private:
     QPushButton *clearButton_ = nullptr;
     QPushButton *resetButton_ = nullptr;
     QPushButton *elevateButton_ = nullptr;
+    QWidget *draftControls_ = nullptr;
+    QCheckBox *demoPreview_ = nullptr;
     QSlider *brightness_ = nullptr;
+    QSpinBox *brightnessValue_ = nullptr;
     QDoubleSpinBox *period_ = nullptr;
     QSystemTrayIcon *tray_ = nullptr;
     QAction *powerAction_ = nullptr;

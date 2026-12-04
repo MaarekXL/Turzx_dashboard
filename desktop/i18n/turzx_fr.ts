@@ -82,6 +82,38 @@
         <source>Could not finish saving the imported theme.</source>
         <translation>Impossible de terminer l’enregistrement du thème importé.</translation>
     </message>
+    <message>
+        <source>Widget %1 needs a known numeric metric.</source>
+        <translation>Le widget %1 doit utiliser une mesure numérique reconnue.</translation>
+    </message>
+    <message>
+        <source>Widget %1 uses an unknown metric: %2.</source>
+        <translation>Le widget %1 utilise une mesure inconnue (%2).</translation>
+    </message>
+    <message>
+        <source>Widget %1 needs a metric, value or label.</source>
+        <translation>Le widget %1 doit contenir une mesure, une valeur ou un libellé.</translation>
+    </message>
+    <message>
+        <source>Widget %1 has an invalid color, size, precision or maximum.</source>
+        <translation>Le widget %1 a une couleur, une taille, une précision ou un maximum invalide.</translation>
+    </message>
+    <message>
+        <source>Choose a PNG image or a JSON theme.</source>
+        <translation>Choisissez une image PNG ou un thème JSON.</translation>
+    </message>
+    <message>
+        <source>Invalid JSON near line %1. Check commas, quotes and brackets.</source>
+        <translation>JSON invalide près de la ligne %1. Vérifiez les virgules, les guillemets et les crochets.</translation>
+    </message>
+    <message>
+        <source>Open a JSON object in a file no larger than 128 KiB.</source>
+        <translation>Ouvrez un fichier de 128 Kio maximum contenant un objet JSON.</translation>
+    </message>
+    <message>
+        <source>The widgets field must be a JSON array.</source>
+        <translation>Le champ widgets doit être un tableau JSON.</translation>
+    </message>
 </context>
 <context>
     <name>TurzxDisplay</name>
@@ -181,10 +213,6 @@
         <translation>Prévisualiser le thème</translation>
     </message>
     <message>
-        <source>Import…</source>
-        <translation>Importer…</translation>
-    </message>
-    <message>
         <source>Apply theme</source>
         <translation>Appliquer</translation>
     </message>
@@ -215,10 +243,6 @@
     <message>
         <source>Orientation</source>
         <translation>Orientation</translation>
-    </message>
-    <message>
-        <source>Brightness</source>
-        <translation>Luminosité</translation>
     </message>
     <message>
         <source> s</source>
@@ -255,10 +279,6 @@
     <message>
         <source>Quit</source>
         <translation>Quitter</translation>
-    </message>
-    <message>
-        <source>Import a TURZX theme</source>
-        <translation>Importer un thème TURZX</translation>
     </message>
     <message>
         <source>Themes and images (*.json *.png)</source>
@@ -317,6 +337,121 @@
     <message>
         <source>CPU temperature unavailable</source>
         <translation>Température CPU indisponible</translation>
+    </message>
+    <message>
+        <source>Preview a file…</source>
+        <translation>Prévisualiser un fichier…</translation>
+    </message>
+    <message>
+        <source>Use sample data</source>
+        <translation>Utiliser des données d’exemple</translation>
+    </message>
+    <message>
+        <source>Add to library</source>
+        <translation>Ajouter à la bibliothèque</translation>
+    </message>
+    <message>
+        <source>Close preview</source>
+        <translation>Fermer l’aperçu</translation>
+    </message>
+    <message>
+        <source>Screen brightness</source>
+        <translation>Luminosité de l’écran</translation>
+    </message>
+    <message>
+        <source>The Rev A display supports settings from 0 to 50%.</source>
+        <translation>L’écran Rev A accepte un réglage de 0 à 50 %.</translation>
+    </message>
+    <message>
+        <source> %</source>
+        <translation> %</translation>
+    </message>
+    <message>
+        <source>Dashboard</source>
+        <translation>Tableau de bord</translation>
+    </message>
+    <message>
+        <source>Help</source>
+        <translation>Aide</translation>
+    </message>
+    <message>
+        <source>Use a PNG as a static theme</source>
+        <translation>Utiliser un PNG comme thème statique</translation>
+    </message>
+    <message>
+        <source>Start with a 480 × 320 PNG in landscape. Other sizes are fitted without stretching. The background fills any unused edges. Use Preview a file to check the image at the screen’s resolution.</source>
+        <translation>Partez d’un PNG de 480 × 320 en paysage. L’image est redimensionnée sans déformation et le fond remplit les bords. Utilisez « Prévisualiser un fichier » pour vérifier le rendu à la résolution de l’écran.</translation>
+    </message>
+    <message>
+        <source>Build a live theme with JSON</source>
+        <translation>Créer un thème dynamique avec JSON</translation>
+    </message>
+    <message>
+        <source>Start from the example below. Give the theme a name and use version 1. To add a background, put its PNG in the same folder and set &lt;code&gt;background&lt;/code&gt; to the filename. A theme can also use colors and widgets without a PNG.</source>
+        <translation>Partez de l’exemple ci-dessous. Donnez un nom au thème et utilisez la version 1. Pour ajouter un fond, placez le PNG dans le même dossier et indiquez son nom dans &lt;code&gt;background&lt;/code&gt;. Vous pouvez aussi créer un thème avec des couleurs et des widgets sans PNG.</translation>
+    </message>
+    <message>
+        <source>Place widgets on the screen</source>
+        <translation>Placer les widgets à l’écran</translation>
+    </message>
+    <message>
+        <source>&lt;code&gt;rect&lt;/code&gt; is &lt;code&gt;[x, y, width, height]&lt;/code&gt; in pixels, measured from the top left. Keep each widget within 480 × 320. Use &lt;code&gt;text&lt;/code&gt; for a reading or a label, &lt;code&gt;bar&lt;/code&gt; for a level, &lt;code&gt;spark&lt;/code&gt; for a history, and &lt;code&gt;panel&lt;/code&gt; for a frame. Common metrics are &lt;code&gt;clock&lt;/code&gt;, &lt;code&gt;cpu_temp&lt;/code&gt;, &lt;code&gt;gpu_temp&lt;/code&gt;, &lt;code&gt;ram_percent&lt;/code&gt; and &lt;code&gt;net_down&lt;/code&gt;.</source>
+        <translation>&lt;code&gt;rect&lt;/code&gt; indique &lt;code&gt;[x, y, largeur, hauteur]&lt;/code&gt; en pixels depuis le coin supérieur gauche. Placez les widgets dans la zone de 480 × 320. Utilisez &lt;code&gt;text&lt;/code&gt; pour une mesure ou un libellé, &lt;code&gt;bar&lt;/code&gt; pour un niveau, &lt;code&gt;spark&lt;/code&gt; pour un historique et &lt;code&gt;panel&lt;/code&gt; pour un cadre. Parmi les mesures disponibles figurent &lt;code&gt;clock&lt;/code&gt;, &lt;code&gt;cpu_temp&lt;/code&gt;, &lt;code&gt;gpu_temp&lt;/code&gt;, &lt;code&gt;ram_percent&lt;/code&gt; et &lt;code&gt;net_down&lt;/code&gt;.</translation>
+    </message>
+    <message>
+        <source>Validate, preview and apply</source>
+        <translation>Valider, prévisualiser et appliquer</translation>
+    </message>
+    <message>
+        <source>Open a PNG or JSON file in Preview a file. The app checks the layout, metrics and background before showing it. Switch on sample data to check readings even when a sensor is unavailable. Use Add to library to save the preview, then Apply theme to send it to the display.</source>
+        <translation>Ouvrez le PNG ou le JSON avec « Prévisualiser un fichier ». L’application vérifie la mise en page, les mesures et le fond avant d’afficher le résultat. Utilisez les données d’exemple pour vérifier le rendu si un capteur est indisponible. Cliquez sur « Ajouter à la bibliothèque » pour enregistrer le thème, puis sur « Appliquer le thème » pour l’envoyer à l’écran.</translation>
+    </message>
+    <message>
+        <source>Preview the example</source>
+        <translation>Prévisualiser l’exemple</translation>
+    </message>
+    <message>
+        <source>Save the JSON example…</source>
+        <translation>Enregistrer l’exemple JSON…</translation>
+    </message>
+    <message>
+        <source>Save the JSON example</source>
+        <translation>Enregistrer l’exemple JSON</translation>
+    </message>
+    <message>
+        <source>JSON theme (*.json)</source>
+        <translation>Thème JSON (*.json)</translation>
+    </message>
+    <message>
+        <source>The example could not be saved.</source>
+        <translation>Impossible d’enregistrer l’exemple.</translation>
+    </message>
+    <message>
+        <source>Preview a theme file</source>
+        <translation>Prévisualiser un fichier de thème</translation>
+    </message>
+    <message>
+        <source>Theme validation failed</source>
+        <translation>Le thème ne peut pas être validé</translation>
+    </message>
+    <message>
+        <source>Valid static image</source>
+        <translation>Image statique valide</translation>
+    </message>
+    <message numerus="yes">
+        <source>Valid layout · %n widget(s)</source>
+        <translation>
+            <numerusform>Mise en page valide · %n widget</numerusform>
+            <numerusform>Mise en page valide · %n widgets</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>PNG %1 × %2</source>
+        <translation>PNG %1 × %2</translation>
+    </message>
+    <message>
+        <source>PNG %1 × %2 → %3 × %4</source>
+        <translation>PNG %1 × %2 → %3 × %4</translation>
     </message>
 </context>
 </TS>
