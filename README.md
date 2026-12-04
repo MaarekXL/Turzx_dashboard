@@ -2,12 +2,12 @@
 
 [![Desktop builds](https://github.com/MaarekXL/Turzx_dashboard/actions/workflows/desktop.yml/badge.svg)](https://github.com/MaarekXL/Turzx_dashboard/actions/workflows/desktop.yml)
 
-The **Qt 6 desktop app** runs on Windows and Linux. It controls the **UsbPCMonitor / TURZX-style 3.5″ Rev A** display from the system tray and includes live telemetry, adjustable screen brightness, three built-in themes, and a PNG or JSON theme preview before import. The interface, theme tutorial and Windows installer are available in English and French.
+Qt 6 dashboard for the **3.5″ TURZX / USBPCMonitor Rev A** display on Windows and Linux, with live hardware monitoring, system tray controls, and an English/French interface.
 
-- [Download the Windows installer, portable ZIP or Ubuntu build from GitHub Actions](https://github.com/MaarekXL/Turzx_dashboard/actions/workflows/desktop.yml)
-- [Install, build, and create desktop themes](desktop/README.md)
+**Version 1.3.0** adds editable screen brightness, a bilingual Help tab with a JSON example, and PNG/JSON validation and preview before applying themes.
 
-The original Python dashboards and their usage instructions are below.
+- [Download version 1.3.0 for Windows or Ubuntu](https://github.com/MaarekXL/Turzx_dashboard/actions/runs/47355004655#artifacts)
+- [Installation and theme guide](desktop/README.md)
 
 ## Python dashboards
 
