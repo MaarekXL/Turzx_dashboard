@@ -55,6 +55,25 @@ QLabel *heading(const QString &text)
     label->setProperty("role", "section");
     return label;
 }
+
+class Dropdown : public QComboBox
+{
+public:
+    using QComboBox::QComboBox;
+
+protected:
+    void paintEvent(QPaintEvent *event) override
+    {
+        QComboBox::paintEvent(event);
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(QPen(QColor(isEnabled() ? "#a7bbb9" : "#65767a"), 1.5,
+                            Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        const qreal x = width() - 13;
+        const qreal y = height() / 2.0;
+        painter.drawPolyline(QPolygonF({{x - 3.5, y - 1.8}, {x, y + 1.8}, {x + 3.5, y - 1.8}}));
+    }
+};
 }
 
 class Preview : public QWidget
@@ -92,7 +111,7 @@ private:
     QImage image_;
 };
 
-Window::Window(const QString &dataDirectory, bool previewOnly)
+Window::Window(const QString &dataDirectory, bool previewOnly, bool demoPreview)
     : themesDirectory_(QDir(dataDirectory).filePath(QStringLiteral("themes"))),
       settings_(std::make_unique<QSettings>(QDir(dataDirectory).filePath(QStringLiteral("settings.ini")),
                                              QSettings::IniFormat)),
@@ -105,27 +124,29 @@ Window::Window(const QString &dataDirectory, bool previewOnly)
     setupTray();
 
     if (!previewOnly_) {
-        auto *display = new Display;
+        auto *display = new TurzxDisplay;
         display->moveToThread(&displayThread_);
-        connect(&displayThread_, &QThread::started, display, &Display::start);
+        connect(&displayThread_, &QThread::started, display, &TurzxDisplay::start);
         connect(&displayThread_, &QThread::finished, display, &QObject::deleteLater);
-        connect(this, &Window::displayConfiguration, display, &Display::configure);
-        connect(this, &Window::frameReady, display, &Display::submit);
-        connect(this, &Window::clearDisplay, display, &Display::clear);
-        connect(this, &Window::resumeDisplay, display, &Display::resume);
-        connect(this, &Window::resetDisplay, display, &Display::reset);
-        connect(this, &Window::stopDisplay, display, &Display::stop, Qt::BlockingQueuedConnection);
-        connect(display, &Display::statusChanged, this, &Window::deviceStatus);
+        connect(this, &Window::displayConfiguration, display, &TurzxDisplay::configure);
+        connect(this, &Window::frameReady, display, &TurzxDisplay::submit);
+        connect(this, &Window::clearDisplay, display, &TurzxDisplay::clear);
+        connect(this, &Window::resumeDisplay, display, &TurzxDisplay::resume);
+        connect(this, &Window::resetDisplay, display, &TurzxDisplay::reset);
+        connect(this, &Window::stopDisplay, display, &TurzxDisplay::stop, Qt::BlockingQueuedConnection);
+        connect(display, &TurzxDisplay::statusChanged, this, &Window::deviceStatus);
         displayThread_.start();
     }
 
-    auto *sensors = new Sensors;
-    sensors->moveToThread(&sensorsThread_);
-    connect(&sensorsThread_, &QThread::started, sensors, &Sensors::start);
-    connect(&sensorsThread_, &QThread::finished, sensors, &QObject::deleteLater);
-    connect(this, &Window::requestSample, sensors, &Sensors::sample);
-    connect(sensors, &Sensors::sampled, this, &Window::readSample);
-    sensorsThread_.start();
+    if (!demoPreview) {
+        auto *sensors = new Sensors;
+        sensors->moveToThread(&sensorsThread_);
+        connect(&sensorsThread_, &QThread::started, sensors, &Sensors::start);
+        connect(&sensorsThread_, &QThread::finished, sensors, &QObject::deleteLater);
+        connect(this, &Window::requestSample, sensors, &Sensors::sample);
+        connect(sensors, &Sensors::sampled, this, &Window::readSample);
+        sensorsThread_.start();
+    }
 
     configureDisplay();
     deviceStatus(previewOnly_ ? tr("Preview mode · USB disabled") : tr("Looking for TURZX…"), false);
@@ -174,6 +195,7 @@ void Window::buildUi()
             border: 1px solid #384d59; border-radius: 6px; padding: 6px 10px; min-height: 19px; }
         QComboBox { padding-right: 22px; }
         QComboBox::drop-down { width: 18px; border: 0; }
+        QComboBox::down-arrow { image: none; }
         QComboBox QAbstractItemView { background: #21323b; color: #e8f1ef;
             selection-background-color: #37565f; selection-color: #ffffff; }
         QPushButton:hover { background: #2b414c; }
@@ -224,7 +246,7 @@ void Window::buildUi()
     auto *themeLayout = new QVBoxLayout(theme);
     themeLayout->setContentsMargins(15, 14, 15, 15);
     themeLayout->addWidget(heading(tr("Themes")));
-    themePicker_ = new QComboBox;
+    themePicker_ = new Dropdown;
     themePicker_->setAccessibleName(tr("Preview theme"));
     themePicker_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     themePicker_->setMinimumContentsLength(18);
@@ -250,11 +272,11 @@ void Window::buildUi()
     deviceLayout->addWidget(heading(tr("Display")));
     auto *settings = new QFormLayout;
     settings->setLabelAlignment(Qt::AlignLeft);
-    portPicker_ = new QComboBox;
+    portPicker_ = new Dropdown;
     portPicker_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     portPicker_->setMinimumContentsLength(9);
     settings->addRow(tr("Port"), portPicker_);
-    orientation_ = new QComboBox;
+    orientation_ = new Dropdown;
     orientation_->addItem(tr("Landscape"), REVA_LANDSCAPE);
     orientation_->addItem(tr("Landscape reversed"), REVA_REVERSE_LANDSCAPE);
     orientation_->addItem(tr("Portrait · rotated"), REVA_PORTRAIT);
@@ -276,7 +298,7 @@ void Window::buildUi()
     deviceLayout->addLayout(settings);
 
     powerButton_ = new QPushButton;
-    clearButton_ = new QPushButton(tr("Clear & pause"));
+    clearButton_ = new QPushButton(tr("Clear && pause"));
     resetButton_ = new QPushButton(tr("Reset"));
     deviceLayout->addWidget(powerButton_);
     auto *deviceActions = new QHBoxLayout;
@@ -299,7 +321,7 @@ void Window::buildUi()
     connect(powerButton_, &QPushButton::clicked, this, [this] { setPower(!powered_); });
     connect(clearButton_, &QPushButton::clicked, this, [this] {
         paused_ = !paused_;
-        clearButton_->setText(paused_ ? tr("Resume") : tr("Clear & pause"));
+        clearButton_->setText(paused_ ? tr("Resume") : tr("Clear && pause"));
         if (paused_)
             emit clearDisplay();
         else
@@ -307,7 +329,7 @@ void Window::buildUi()
     });
     connect(resetButton_, &QPushButton::clicked, this, [this] {
         paused_ = false;
-        clearButton_->setText(tr("Clear & pause"));
+        clearButton_->setText(tr("Clear && pause"));
         emit resetDisplay();
     });
     connect(portPicker_, &QComboBox::currentIndexChanged, this, [this] { configureDisplay(); saveSettings(); });
@@ -422,11 +444,13 @@ void Window::activateTheme(int index)
     if (index < 0 || index >= themes_.size())
         return;
     activeTheme_ = index;
+    const bool wasPaused = paused_;
     paused_ = false;
-    clearButton_->setText(tr("Clear & pause"));
+    clearButton_->setText(tr("Clear && pause"));
     populateThemes(index);
     updateImages(true);
-    emit resumeDisplay();
+    if (wasPaused)
+        emit resumeDisplay();
     saveSettings();
 }
 
@@ -475,7 +499,7 @@ void Window::setPower(bool enabled)
     powered_ = enabled;
     if (enabled) {
         paused_ = false;
-        clearButton_->setText(tr("Clear & pause"));
+        clearButton_->setText(tr("Clear && pause"));
     }
     configureDisplay();
     saveSettings();
@@ -509,7 +533,7 @@ void Window::updateImages(bool forceFull)
     activeLabel_->setText(activeTheme_ == selected ? tr("Active · %1").arg(activeName)
                                                    : tr("Preview · %1").arg(candidate.name));
     applyButton_->setEnabled(activeTheme_ != selected);
-    if (!previewOnly_) {
+    if (!previewOnly_ && haveSample_) {
         const auto output = activeTheme_ == selected ? frame
                                                     : renderTheme(themes_.at(activeTheme_), snapshot_, history_, orientation);
         emit frameReady(output, forceFull);
@@ -519,6 +543,7 @@ void Window::updateImages(bool forceFull)
 void Window::readSample(const Snapshot &snapshot)
 {
     samplePending_ = false;
+    haveSample_ = true;
     snapshot_ = snapshot;
     QHash<QString, bool> used;
     for (const auto &theme : themes_) {

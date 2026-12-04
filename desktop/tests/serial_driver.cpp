@@ -10,8 +10,8 @@ int main(int argc, char **argv)
     if (argc != 2)
         return 2;
     const auto port = QString::fromLocal8Bit(argv[1]);
-    Display display;
-    QObject::connect(&display, &Display::statusChanged, &app, [](const auto &message, bool) {
+    TurzxDisplay display;
+    QObject::connect(&display, &TurzxDisplay::statusChanged, &app, [](const auto &message, bool) {
         qInfo().noquote() << message;
     });
     display.start();

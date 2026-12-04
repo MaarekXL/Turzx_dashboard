@@ -22,7 +22,7 @@ class Window : public QMainWindow
 {
     Q_OBJECT
 public:
-    Window(const QString &dataDirectory, bool previewOnly);
+    Window(const QString &dataDirectory, bool previewOnly, bool demoPreview = false);
     ~Window() override;
     bool hasTray() const;
 
@@ -86,4 +86,5 @@ private:
     bool paused_ = false;
     bool quitting_ = false;
     bool samplePending_ = false;
+    bool haveSample_ = false;
 };

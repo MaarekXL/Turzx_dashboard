@@ -57,7 +57,7 @@ int selfTest(QApplication &app)
         || !test(loadThemes(path).size() == 4, "load imported theme from disk"))
         return 1;
 
-    Window window(storage.path(), true);
+    Window window(storage.path(), true, true);
     window.show();
     app.processEvents();
     const auto capture = qEnvironmentVariable("TURZX_TEST_SCREENSHOT");

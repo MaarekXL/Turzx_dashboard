@@ -12,7 +12,7 @@ QSize displaySize(int orientation);
 QList<QRect> changedRegions(const QImage &previous, const QImage &next);
 QByteArray bitmapPacket(const QImage &image, const QRect &area);
 
-class Display : public QObject
+class TurzxDisplay : public QObject
 {
     Q_OBJECT
 public slots:

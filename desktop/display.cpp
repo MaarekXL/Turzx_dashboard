@@ -110,14 +110,14 @@ QByteArray bitmapPacket(const QImage &image, const QRect &area)
     return packet;
 }
 
-void Display::start()
+void TurzxDisplay::start()
 {
     serial_ = new QSerialPort(this);
     timeout_ = new QTimer(this);
     timeout_->setSingleShot(true);
     probeTimer_ = new QTimer(this);
     probeTimer_->setSingleShot(true);
-    connect(probeTimer_, &QTimer::timeout, this, &Display::probe);
+    connect(probeTimer_, &QTimer::timeout, this, &TurzxDisplay::probe);
     connect(timeout_, &QTimer::timeout, this, [this] {
         if (resetting_)
             disconnectPort(tr("Resetting display…"), 5000);
@@ -126,13 +126,13 @@ void Display::start()
         else
             disconnectPort(tr("Display write timed out"));
     });
-    connect(serial_, &QSerialPort::readyRead, this, &Display::readReply);
-    connect(serial_, &QSerialPort::bytesWritten, this, &Display::written);
-    connect(serial_, &QSerialPort::errorOccurred, this, &Display::portError);
+    connect(serial_, &QSerialPort::readyRead, this, &TurzxDisplay::readReply);
+    connect(serial_, &QSerialPort::bytesWritten, this, &TurzxDisplay::written);
+    connect(serial_, &QSerialPort::errorOccurred, this, &TurzxDisplay::portError);
     probeTimer_->start(0);
 }
 
-void Display::configure(const QString &port, int orientation, int brightness, bool powered)
+void TurzxDisplay::configure(const QString &port, int orientation, int brightness, bool powered)
 {
     const bool portChanged = port != portOverride_;
     if (powered && !powered_) {
@@ -148,7 +148,7 @@ void Display::configure(const QString &port, int orientation, int brightness, bo
     pump();
 }
 
-void Display::submit(const QImage &frame, bool forceFull)
+void TurzxDisplay::submit(const QImage &frame, bool forceFull)
 {
     latest_ = frame;
     if (forceFull) {
@@ -158,14 +158,14 @@ void Display::submit(const QImage &frame, bool forceFull)
     pump();
 }
 
-void Display::clear()
+void TurzxDisplay::clear()
 {
     paused_ = true;
     clearPending_ = true;
     pump();
 }
 
-void Display::resume()
+void TurzxDisplay::resume()
 {
     paused_ = false;
     clearPending_ = false;
@@ -173,7 +173,7 @@ void Display::resume()
     pump();
 }
 
-void Display::reset()
+void TurzxDisplay::reset()
 {
     if (state_ != State::Ready)
         return;
@@ -183,7 +183,7 @@ void Display::reset()
     pump();
 }
 
-void Display::probe()
+void TurzxDisplay::probe()
 {
     const auto ports = QSerialPortInfo::availablePorts();
     if (state_ != State::Disconnected) {
@@ -236,7 +236,7 @@ void Display::probe()
         disconnectPort(tr("Could not send display identification request"));
 }
 
-void Display::readReply()
+void TurzxDisplay::readReply()
 {
     const QByteArray data = serial_->readAll();
     if (state_ != State::Handshake)
@@ -253,7 +253,7 @@ void Display::readReply()
     finishHandshake();
 }
 
-void Display::finishHandshake()
+void TurzxDisplay::finishHandshake()
 {
     if (remaining_ || reply_.size() != REVA_COMMAND_SIZE)
         return;
@@ -263,7 +263,7 @@ void Display::finishHandshake()
     pump();
 }
 
-void Display::portError()
+void TurzxDisplay::portError()
 {
     if (handlingError_ || stopping_ || state_ == State::Disconnected
         || serial_->error() == QSerialPort::NoError || resetting_)
@@ -271,7 +271,7 @@ void Display::portError()
     disconnectPort(tr("Display link lost · %1").arg(serial_->errorString()));
 }
 
-void Display::disconnectPort(const QString &reason, int retryMs)
+void TurzxDisplay::disconnectPort(const QString &reason, int retryMs)
 {
     handlingError_ = true;
     state_ = State::Disconnected;
@@ -289,14 +289,14 @@ void Display::disconnectPort(const QString &reason, int retryMs)
         probeTimer_->start(retryMs);
 }
 
-void Display::stop()
+void TurzxDisplay::stop()
 {
     stopping_ = true;
     probeTimer_->stop();
     disconnectPort(QString());
 }
 
-void Display::report(const QString &status, bool connected)
+void TurzxDisplay::report(const QString &status, bool connected)
 {
     if (stopping_ || (status == lastStatus_ && connected == lastConnected_))
         return;
@@ -305,7 +305,7 @@ void Display::report(const QString &status, bool connected)
     emit statusChanged(status, connected);
 }
 
-void Display::pump()
+void TurzxDisplay::pump()
 {
     if (state_ != State::Ready || remaining_ || resetting_)
         return;
@@ -364,14 +364,14 @@ void Display::pump()
         beginTransfer(std::move(blocks), frame);
 }
 
-void Display::beginTransfer(QList<QByteArray> blocks, const QImage &frame)
+void TurzxDisplay::beginTransfer(QList<QByteArray> blocks, const QImage &frame)
 {
     outgoing_ = std::move(blocks);
     sending_ = frame;
     writeNextBlock();
 }
 
-void Display::writeNextBlock()
+void TurzxDisplay::writeNextBlock()
 {
     if (outgoing_.isEmpty()) {
         timeout_->stop();
@@ -392,7 +392,7 @@ void Display::writeNextBlock()
                        resetting_ ? 5000 : 1800);
 }
 
-void Display::written(qint64 count)
+void TurzxDisplay::written(qint64 count)
 {
     if (state_ == State::Disconnected || !remaining_)
         return;
