@@ -2,6 +2,7 @@
   "version": 1,
   "name": "BIOS Demon Core",
   "description": "A dark BIOS console with red and orange instrumentation.",
+  "descriptionFr": "Console BIOS sombre avec des instruments rouges et orange.",
   "style": "demon",
   "backgroundColor": "#0a0708",
   "panelColor": "#1b1012",

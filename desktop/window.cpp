@@ -12,6 +12,7 @@
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
+#include <QLocale>
 #include <QMenu>
 #include <QMessageBox>
 #include <QPainter>
@@ -82,7 +83,7 @@ public:
     explicit Preview(QWidget *parent = nullptr) : QWidget(parent)
     {
         setMinimumSize(400, 280);
-        setAccessibleName(tr("TURZX theme preview"));
+        setAccessibleName(QCoreApplication::translate("Window", "TURZX theme preview"));
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     }
 
@@ -111,7 +112,7 @@ private:
     QImage image_;
 };
 
-Window::Window(const QString &dataDirectory, bool previewOnly, bool demoPreview)
+Window::Window(const QString &dataDirectory, const QString &language, bool previewOnly, bool demoPreview)
     : themesDirectory_(QDir(dataDirectory).filePath(QStringLiteral("themes"))),
       settings_(std::make_unique<QSettings>(QDir(dataDirectory).filePath(QStringLiteral("settings.ini")),
                                              QSettings::IniFormat)),
@@ -119,7 +120,7 @@ Window::Window(const QString &dataDirectory, bool previewOnly, bool demoPreview)
 {
     setWindowTitle(tr("TURZX Dashboard"));
     setWindowIcon(displayIcon());
-    buildUi();
+    buildUi(language);
     loadSettings();
     setupTray();
 
@@ -178,7 +179,7 @@ Window::~Window()
     sensorsThread_.wait();
 }
 
-void Window::buildUi()
+void Window::buildUi(const QString &language)
 {
     auto *root = new QWidget;
     setCentralWidget(root);
@@ -295,6 +296,17 @@ void Window::buildUi()
     period_->setSingleStep(0.25);
     period_->setSuffix(tr(" s"));
     settings->addRow(tr("Refresh"), period_);
+    auto *languagePicker = new Dropdown;
+    languagePicker->setObjectName(QStringLiteral("interfaceLanguage"));
+    languagePicker->addItem(QStringLiteral("English"), QStringLiteral("en"));
+    languagePicker->addItem(QStringLiteral("Français"), QStringLiteral("fr"));
+    languagePicker->setCurrentIndex(languagePicker->findData(language));
+    settings->addRow(tr("Language"), languagePicker);
+    connect(languagePicker, &QComboBox::activated, this, [this, languagePicker, language](int index) {
+        const auto selected = languagePicker->itemData(index).toString();
+        if (selected != language)
+            emit languageChanged(selected);
+    });
     deviceLayout->addLayout(settings);
 
     powerButton_ = new QPushButton;
@@ -456,8 +468,10 @@ void Window::activateTheme(int index)
 
 void Window::importFromFile()
 {
+    const auto options = QLocale().language() == QLocale::system().language()
+        ? QFileDialog::Options{} : QFileDialog::DontUseNativeDialog;
     const QString file = QFileDialog::getOpenFileName(this, tr("Import a TURZX theme"), QString(),
-                                                       tr("Themes and images (*.json *.png)"));
+                                                       tr("Themes and images (*.json *.png)"), nullptr, options);
     if (file.isEmpty())
         return;
     auto result = importTheme(file, themesDirectory_);

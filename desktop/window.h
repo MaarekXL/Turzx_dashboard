@@ -22,7 +22,7 @@ class Window : public QMainWindow
 {
     Q_OBJECT
 public:
-    Window(const QString &dataDirectory, bool previewOnly, bool demoPreview = false);
+    Window(const QString &dataDirectory, const QString &language, bool previewOnly, bool demoPreview = false);
     ~Window() override;
     bool hasTray() const;
 
@@ -34,12 +34,13 @@ signals:
     void resetDisplay();
     void requestSample();
     void stopDisplay();
+    void languageChanged(const QString &language);
 
 protected:
     void closeEvent(QCloseEvent *event) override;
 
 private:
-    void buildUi();
+    void buildUi(const QString &language);
     void setupTray();
     void loadSettings();
     void saveSettings();

@@ -9,6 +9,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocale>
 #include <QPainter>
 #include <QPainterPath>
 #include <QTemporaryDir>
@@ -18,11 +19,6 @@ namespace {
 constexpr qsizetype maxManifestBytes = 128 * 1024;
 constexpr qint64 maxPngBytes = 12 * 1024 * 1024;
 const QSize canvasSize(480, 320);
-
-QString error(const QString &message)
-{
-    return QCoreApplication::translate("Theme", qPrintable(message));
-}
 
 QColor color(const QJsonObject &object, const QString &key, const QColor &fallback)
 {
@@ -190,11 +186,16 @@ ThemeResult loadTheme(const QString &manifest)
     const auto object = readManifest(manifest);
     const auto name = object.value(QStringLiteral("name")).toString().trimmed();
     if (object.value(QStringLiteral("version")).toInt() != 1 || name.isEmpty() || name.size() > 80)
-        return {{}, error(QStringLiteral("Expected a version 1 theme and a name of up to 80 characters."))};
+        return {{}, QCoreApplication::translate("Theme", "Expected a version 1 theme and a name of up to 80 characters.")};
     Theme theme;
     theme.id = QFileInfo(manifest).completeBaseName();
     theme.name = name;
     theme.byline = object.value(QStringLiteral("description")).toString().left(160);
+    if (QLocale().language() == QLocale::French) {
+        const auto description = object.value(QStringLiteral("descriptionFr")).toString().left(160);
+        if (!description.isEmpty())
+            theme.byline = description;
+    }
     theme.style = object.value(QStringLiteral("style")).toString();
     theme.background = color(object, QStringLiteral("backgroundColor"), QColor("#091012"));
     theme.panel = color(object, QStringLiteral("panelColor"), QColor("#121b1e"));
@@ -205,15 +206,15 @@ ThemeResult loadTheme(const QString &manifest)
     if (!background.isEmpty()) {
         if (QFileInfo(background).fileName() != background || background.contains(QLatin1Char('\\'))
             || !background.endsWith(QStringLiteral(".png"), Qt::CaseInsensitive))
-            return {{}, error(QStringLiteral("The background must be a PNG beside the theme file."))};
+            return {{}, QCoreApplication::translate("Theme", "The background must be a PNG beside the theme file.")};
         const QFileInfo file(QFileInfo(manifest).dir().filePath(background));
         if (file.isSymLink() || (theme.artwork = readPng(file.filePath())).isNull())
-            return {{}, error(QStringLiteral("The theme background could not be read as a supported PNG."))};
+            return {{}, QCoreApplication::translate("Theme", "The theme background could not be read as a supported PNG.")};
     }
 
     const auto widgets = object.value(QStringLiteral("widgets")).toArray();
     if (widgets.size() > 160 || (widgets.isEmpty() && theme.artwork.isNull()))
-        return {{}, error(QStringLiteral("Provide a background or between 1 and 160 widgets."))};
+        return {{}, QCoreApplication::translate("Theme", "Provide a background or between 1 and 160 widgets.")};
     for (const auto &value : widgets) {
         const auto data = value.toObject();
         Widget widget;
@@ -222,7 +223,7 @@ ThemeResult loadTheme(const QString &manifest)
         if (!widget.bounds.isValid()
             || (widget.type != QStringLiteral("panel") && widget.type != QStringLiteral("text")
                 && widget.type != QStringLiteral("bar") && widget.type != QStringLiteral("spark")))
-            return {{}, error(QStringLiteral("A widget has an unknown type or lies outside the 480 × 320 canvas."))};
+            return {{}, QCoreApplication::translate("Theme", "A widget has an unknown type or lies outside the 480 × 320 canvas.")};
         widget.metric = data.value(QStringLiteral("metric")).toString().left(64);
         widget.label = data.value(QStringLiteral("label")).toString().left(160);
         widget.value = data.value(QStringLiteral("value")).toString().left(160);
@@ -262,7 +263,7 @@ ThemeResult importTheme(const QString &filePath, const QString &themeDirectory)
     QString imagePath;
     if (source.suffix().compare(QStringLiteral("png"), Qt::CaseInsensitive) == 0) {
         if (readPng(filePath).isNull())
-            return {{}, error(QStringLiteral("The selected file is not a supported PNG."))};
+            return {{}, QCoreApplication::translate("Theme", "The selected file is not a supported PNG.")};
         manifest = {{QStringLiteral("version"), 1}, {QStringLiteral("name"), source.completeBaseName().left(80)}};
         imagePath = filePath;
     } else {
@@ -276,28 +277,28 @@ ThemeResult importTheme(const QString &filePath, const QString &themeDirectory)
     }
 
     if (!QDir().mkpath(themeDirectory))
-        return {{}, error(QStringLiteral("Could not create the themes directory."))};
+        return {{}, QCoreApplication::translate("Theme", "Could not create the themes directory.")};
     QDir directory(themeDirectory);
     QTemporaryDir stage(directory.filePath(QStringLiteral(".import-XXXXXX")));
     if (!stage.isValid())
-        return {{}, error(QStringLiteral("Could not start the theme import."))};
+        return {{}, QCoreApplication::translate("Theme", "Could not start the theme import.")};
     if (!imagePath.isEmpty()) {
         if (!QFile::copy(imagePath, stage.filePath(QStringLiteral("background.png"))))
-            return {{}, error(QStringLiteral("Could not copy the theme background."))};
+            return {{}, QCoreApplication::translate("Theme", "Could not copy the theme background.")};
         manifest.insert(QStringLiteral("background"), QStringLiteral("background.png"));
     }
     const auto manifestPath = stage.filePath(QStringLiteral("theme.json"));
     QFile destination(manifestPath);
     const auto json = QJsonDocument(manifest).toJson();
     if (!destination.open(QIODevice::WriteOnly) || destination.write(json) != json.size() || !destination.flush())
-        return {{}, error(QStringLiteral("Could not write the theme manifest."))};
+        return {{}, QCoreApplication::translate("Theme", "Could not write the theme manifest.")};
     destination.close();
     auto result = loadTheme(manifestPath);
     if (!result.error.isEmpty())
         return result;
     result.theme.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
     if (!directory.rename(stage.path(), directory.filePath(result.theme.id)))
-        return {{}, error(QStringLiteral("Could not finish saving the imported theme."))};
+        return {{}, QCoreApplication::translate("Theme", "Could not finish saving the imported theme.")};
     return result;
 }
 

@@ -2,9 +2,9 @@
 
 [![Desktop builds](https://github.com/MaarekXL/Turzx_dashboard/actions/workflows/desktop.yml/badge.svg)](https://github.com/MaarekXL/Turzx_dashboard/actions/workflows/desktop.yml)
 
-The **Qt 6 desktop app** runs on Windows and Linux. It controls the **UsbPCMonitor / TURZX-style 3.5″ Rev A** display from the system tray and includes live telemetry, three built-in themes, and PNG or JSON theme imports.
+The **Qt 6 desktop app** runs on Windows and Linux. It controls the **UsbPCMonitor / TURZX-style 3.5″ Rev A** display from the system tray and includes live telemetry, three built-in themes, and PNG or JSON theme imports. The interface and Windows installer are available in English and French.
 
-- [Download a Windows or Ubuntu build from GitHub Actions](https://github.com/MaarekXL/Turzx_dashboard/actions/workflows/desktop.yml)
+- [Download the Windows installer, portable ZIP or Ubuntu build from GitHub Actions](https://github.com/MaarekXL/Turzx_dashboard/actions/workflows/desktop.yml)
 - [Install, build, and create desktop themes](desktop/README.md)
 
 The original Python dashboards and their usage instructions are below.

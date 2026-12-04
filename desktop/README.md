@@ -6,7 +6,7 @@ The Qt 6 application runs a live dashboard on the **USBPCMonitor 3.5″ Rev A**.
 
 Download a successful [Desktop builds](https://github.com/MaarekXL/Turzx_dashboard/actions/workflows/desktop.yml) run's artifact. GitHub requires sign-in for Actions artifact downloads.
 
-- **Windows x64.** Extract the whole artifact and run `bin/turzx-dashboard.exe`. The archive includes the Qt libraries and the Windows hardware sensor bridge.
+- **Windows x64.** Download the `turzx-dashboard-windows-setup-x64` artifact, extract the ZIP and run `TURZX-Dashboard-Setup-x64.exe`. Choose **English** or **Français** in setup. It installs for your account, adds a Start menu shortcut and registers an uninstaller. You can also use the portable `turzx-dashboard-windows-x64` artifact and run `bin/turzx-dashboard.exe` after extraction.
 - **Ubuntu 24.04 x64.** Extract the compressed tarball inside the artifact. Install `libqt6widgets6t64`, `libqt6serialport6` and `qt6-qpa-plugins` with APT, then run `bin/turzx-dashboard` from the extracted directory. Build from source for other Linux distributions or architectures.
 
 Close the manufacturer's application or any running Python dashboard before opening the same serial port. On Linux, your user needs access to the serial device. For Ubuntu's usual `dialout` group, run `sudo usermod -aG dialout "$USER"` and sign out and back in. Check the actual device's group if your distribution uses different permissions.
@@ -16,6 +16,7 @@ Close the manufacturer's application or any running Python dashboard before open
 - **System tray.** Open the window, turn the screen on or off, pick a brightness preset or change the active theme. This menu is available on desktops that provide a system tray. Close the window to leave the app in the tray, or use **Quit** to release the port.
 - **Display controls.** Choose automatic or manual port detection, set orientation, adjust brightness from 0 to 50% and choose a refresh interval. Portrait modes rotate the landscape composition. **Clear & pause** clears the screen until you resume, re-enable the screen or apply a theme. **Reset** re-identifies the screen after it restarts.
 - **Preview.** Select a theme to preview it with current readings. **Apply theme** sends it to the LCD. You can also launch with `--preview-only` to use the theme interface without opening USB serial. Use `--start-minimized` to start in the tray when available.
+- **Language.** Use **Display → Language** or **Écran → Langue** to switch between English and French. The app reloads the window and remembers your choice. On first launch, it uses the installer language or the system language for a portable build.
 
 Basic CPU, memory, disk, network and system telemetry runs natively on each platform. NVIDIA GPU readings use the driver's NVML library. Windows CPU temperature, package power and fan readings use the packaged LibreHardwareMonitor .NET Framework bridge and can require administrator privileges and the upstream PawnIO driver. Linux uses readable kernel `hwmon` and `powercap` attributes for extra CPU sensors. Unsupported or unavailable readings display **—**.
 
@@ -52,7 +53,7 @@ Memory and storage capacities are in GiB. Temperatures are in °C and power read
 
 ## Build from source
 
-You need Qt 6.4 or newer with **Widgets** and **Serial Port**, CMake 3.21 or newer, and a C11/C++17 toolchain. On Windows, use an x64 Visual Studio developer shell and the matching Qt MSVC SDK.
+You need Qt 6.4 or newer with **Widgets**, **Serial Port** and **Linguist Tools**, CMake 3.21 or newer, and a C11/C++17 toolchain. On Windows, use an x64 Visual Studio developer shell and the matching Qt MSVC SDK.
 
 ```powershell
 cmake -S . -B build -A x64 -DCMAKE_PREFIX_PATH="C:/Qt/6.8.3/msvc2022_64"
@@ -63,7 +64,13 @@ ctest --test-dir build -C Release --output-on-failure
 cmake --install build --config Release --prefix (Join-Path $PWD 'stage')
 ```
 
-On Ubuntu 24.04 or Debian, install `build-essential cmake ninja-build qt6-base-dev libqt6serialport6-dev`. Python 3 enables the optional Linux serial integration test.
+To build the Windows installer, install Inno Setup 6 and pass the compiler and staging paths to the build script.
+
+```powershell
+./desktop/windows/build-installer.ps1 -Iscc "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" -Stage stage -Output installer
+```
+
+On Ubuntu 24.04 or Debian, install `build-essential cmake ninja-build qt6-base-dev libqt6serialport6-dev qt6-tools-dev qt6-translations-l10n`. Python 3 enables the optional Linux serial integration test.
 
 ```sh
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
