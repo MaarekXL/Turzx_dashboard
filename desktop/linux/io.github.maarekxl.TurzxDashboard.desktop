@@ -2,6 +2,7 @@
 Type=Application
 Name=TURZX Dashboard
 Comment=Control and theme a TURZX 3.5-inch USB display
+Comment[fr]=Piloter et personnaliser un écran USB TURZX de 3,5 pouces
 Exec=turzx-dashboard
 Icon=io.github.maarekxl.TurzxDashboard
 Terminal=false

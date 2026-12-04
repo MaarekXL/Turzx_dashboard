@@ -50,8 +50,30 @@ jobs:
         run: |
           Remove-Item Env:QT_PLUGIN_PATH -ErrorAction SilentlyContinue
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          $app = Start-Process -FilePath (Join-Path $PWD 'stage/bin/turzx-dashboard.exe') -ArgumentList '--self-test' -WindowStyle Hidden -PassThru -Wait
+          $app = Start-Process -FilePath (Join-Path $PWD 'stage/bin/turzx-dashboard.exe') -ArgumentList @('--self-test', '--language', 'fr', '--expect-language', 'fr') -WindowStyle Hidden -PassThru -Wait
           exit $app.ExitCode
+      - name: Install verified Inno Setup compiler
+        run: |
+          $compilerSetup = Join-Path $env:RUNNER_TEMP 'innosetup-6.7.4.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe' -OutFile $compilerSetup
+          $hash = (Get-FileHash -LiteralPath $compilerSetup -Algorithm SHA256).Hash
+          if ($hash -ne 'A549929319F9120716677C685535CA4671E4B937B5FDC87E2585F32D8EB30E8C') {
+            throw 'Inno Setup compiler checksum mismatch.'
+          }
+          $inno = Join-Path $env:RUNNER_TEMP 'inno-6.7.4'
+          $arguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', '/NOICONS', ('/DIR="{0}"' -f $inno))
+          $compiler = Start-Process -FilePath $compilerSetup -ArgumentList $arguments -WindowStyle Hidden -PassThru -Wait
+          if ($compiler.ExitCode) { exit $compiler.ExitCode }
+          "TURZX_ISCC=$(Join-Path $inno 'ISCC.exe')" >> $env:GITHUB_ENV
+      - name: Build and verify the bilingual installer
+        run: |
+          ./desktop/windows/build-installer.ps1 -Iscc $env:TURZX_ISCC -Stage stage -Output installer
+          ./desktop/tests/windows_installer_test.ps1 -Installer installer/TURZX-Dashboard-Setup-x64.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: turzx-dashboard-windows-setup-x64
+          path: installer/TURZX-Dashboard-Setup-x64.exe
+          if-no-files-found: error
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: turzx-dashboard-windows-x64
@@ -69,7 +91,7 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y qt6-base-dev libqt6serialport6-dev ninja-build
+          sudo apt-get install -y qt6-base-dev libqt6serialport6-dev qt6-tools-dev qt6-translations-l10n ninja-build
       - name: Build and test
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release

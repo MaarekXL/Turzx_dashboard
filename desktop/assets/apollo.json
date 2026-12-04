@@ -2,6 +2,7 @@
   "version": 1,
   "name": "Apollo Core",
   "description": "Amber instrumentation and a mission clock.",
+  "descriptionFr": "Instruments ambrés et horloge de mission.",
   "style": "apollo",
   "backgroundColor": "#0b0905",
   "panelColor": "#16130b",

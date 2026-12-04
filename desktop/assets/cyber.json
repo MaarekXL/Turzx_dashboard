@@ -2,6 +2,7 @@
   "version": 1,
   "name": "Cyber",
   "description": "CPU, GPU and system telemetry with green and cyan accents.",
+  "descriptionFr": "Mesures du CPU, du GPU et du système en vert et cyan.",
   "style": "cyber",
   "backgroundColor": "#061013",
   "panelColor": "#0b1518",
