@@ -50,11 +50,17 @@ int selfTest(QApplication &app)
         return 1;
     invalid.write(R"({"version":1,"name":"Invalid","widgets":[{"type":"text","rect":[479,319,2,2]}]})");
     invalid.close();
+    QFile valid(storage.filePath(QStringLiteral("valid.json")));
+    if (!valid.open(QIODevice::WriteOnly))
+        return 1;
+    valid.write(R"({"version":1,"name":"Test","background":"Imported.png","widgets":[{"type":"text","metric":"clock","rect":[10,10,90,20]}]})");
+    valid.close();
     const auto png = storage.filePath(QStringLiteral("Imported.png"));
     if (!test(previous.save(png), "save test artwork")
-        || !test(importTheme(invalid.fileName(), path).error.size() > 0, "reject malformed layout")
+        || !test(!importTheme(invalid.fileName(), path).error.isEmpty(), "reject malformed layout")
         || !test(importTheme(png, path).error.isEmpty(), "import and save a PNG theme")
-        || !test(loadThemes(path).size() == 4, "load imported theme from disk"))
+        || !test(importTheme(valid.fileName(), path).error.isEmpty(), "import JSON and its sidecar PNG")
+        || !test(loadThemes(path).size() == 5, "load imported themes from disk"))
         return 1;
 
     Window window(storage.path(), true, true);

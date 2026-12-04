@@ -23,6 +23,8 @@ Basic CPU, memory, disk, network and system telemetry runs natively on each plat
 
 Use **Import** and select either a PNG for a static screen or a version 1 JSON manifest for a live layout. A manifest can reference a PNG next to it. The app copies the theme to its own data directory and previews it. Press **Apply theme** to activate it. The bundled native layouts for Cyber, Apollo Core and BIOS Demon Core live in [assets](assets).
 
+For layouts from the manufacturer's software, import the PNG background and describe its live widgets in a JSON manifest. The manufacturer's proprietary theme files require conversion.
+
 ```json
 {
   "version": 1,

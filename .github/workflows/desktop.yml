@@ -16,7 +16,7 @@ concurrency:
 jobs:
   windows:
     name: Windows x64
-    runs-on: windows-2025
+    runs-on: windows-2025-vs2026
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -27,8 +27,9 @@ jobs:
           version: '6.8.3'
           arch: win64_msvc2022_64
           modules: qtserialport
+          cache: true
       - name: Configure
-        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+        run: cmake -S . -B build -G "Visual Studio 18 2026" -A x64 "-DCMAKE_PREFIX_PATH=$env:QT_ROOT_DIR"
       - name: Build and test
         run: |
           cmake --build build --config Release --parallel
@@ -36,6 +37,12 @@ jobs:
           ctest --test-dir build -C Release --output-on-failure
       - name: Stage portable application
         run: cmake --install build --config Release --prefix stage
+      - name: Verify the deployed application
+        run: |
+          Remove-Item Env:QT_PLUGIN_PATH -ErrorAction SilentlyContinue
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $app = Start-Process -FilePath (Join-Path $PWD 'stage/bin/turzx-dashboard.exe') -ArgumentList '--self-test' -WindowStyle Hidden -PassThru -Wait
+          exit $app.ExitCode
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: turzx-dashboard-windows-x64
