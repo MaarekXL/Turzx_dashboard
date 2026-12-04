@@ -321,10 +321,8 @@ void Sensors::start()
     nvml_ = std::make_unique<Nvml>();
 #ifdef Q_OS_WIN
     const QDir app(QCoreApplication::applicationDirPath());
-    const auto script = app.filePath(QStringLiteral("read-lhm.ps1"));
-    const auto library = app.filePath(QStringLiteral("LibreHardwareMonitor/LibreHardwareMonitorLib.dll"));
-    const auto system = windowsSystemDirectory();
-    if (!system.isEmpty() && QFileInfo::exists(script) && QFileInfo::exists(library)) {
+    const auto helper = app.filePath(QStringLiteral("LibreHardwareMonitor/turzx-sensors.exe"));
+    if (QFileInfo::exists(helper)) {
         lhm_ = new QProcess(this);
         lhm_->setStandardErrorFile(QProcess::nullDevice());
         lhm_->setCreateProcessArgumentsModifier([](auto *arguments) { arguments->flags |= CREATE_NO_WINDOW; });
@@ -341,10 +339,7 @@ void Sensors::start()
                 lastHardwareTime_ = clock_.elapsed();
             }
         });
-        lhm_->start(QDir(system).filePath(QStringLiteral("WindowsPowerShell/v1.0/powershell.exe")),
-                    {QStringLiteral("-NoProfile"), QStringLiteral("-NonInteractive"), QStringLiteral("-File"),
-                     script, QStringLiteral("-Library"), library, QStringLiteral("-ParentId"),
-                     QString::number(QCoreApplication::applicationPid())});
+        lhm_->start(helper, {QString::number(QCoreApplication::applicationPid())});
     }
 #endif
     sample();

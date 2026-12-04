@@ -17,7 +17,7 @@ Close the manufacturer's application or any running Python dashboard before open
 - **Display controls.** Choose automatic or manual port detection, set orientation, adjust brightness from 0 to 50% and choose a refresh interval. Portrait modes rotate the landscape composition. **Clear & pause** clears the screen until you resume, re-enable the screen or apply a theme. **Reset** re-identifies the screen after it restarts.
 - **Preview.** Select a theme to preview it with current readings. **Apply theme** sends it to the LCD. You can also launch with `--preview-only` to use the theme interface without opening USB serial. Use `--start-minimized` to start in the tray when available.
 
-Basic CPU, memory, disk, network and system telemetry runs natively on each platform. NVIDIA GPU readings use the driver's NVML library. Windows CPU temperature, package power and fan readings use the packaged LibreHardwareMonitor bridge and can require administrator privileges and the upstream PawnIO driver. Linux uses readable kernel `hwmon` and `powercap` attributes for extra CPU sensors. Unsupported or unavailable readings display **—**.
+Basic CPU, memory, disk, network and system telemetry runs natively on each platform. NVIDIA GPU readings use the driver's NVML library. Windows CPU temperature, package power and fan readings use the packaged LibreHardwareMonitor .NET Framework bridge and can require administrator privileges and the upstream PawnIO driver. Linux uses readable kernel `hwmon` and `powercap` attributes for extra CPU sensors. Unsupported or unavailable readings display **—**.
 
 ## Import a theme
 

@@ -31,12 +31,29 @@ if(WIN32)
     target_compile_definitions(turzx-dashboard PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN
         _WIN32_WINNT=0x0601)
     target_link_libraries(turzx-dashboard PRIVATE iphlpapi PowrProf advapi32)
-    add_custom_command(TARGET turzx-dashboard POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${CMAKE_CURRENT_SOURCE_DIR}/desktop/windows/read-lhm.ps1" "$<TARGET_FILE_DIR:turzx-dashboard>"
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${CMAKE_CURRENT_SOURCE_DIR}/external/LibreHardwareMonitor"
-            "$<TARGET_FILE_DIR:turzx-dashboard>/LibreHardwareMonitor")
+    set(lhm_dir "${CMAKE_CURRENT_SOURCE_DIR}/external/LibreHardwareMonitor")
+    find_program(turzx_csc NAMES csc.exe
+        HINTS "$ENV{WINDIR}/Microsoft.NET/Framework64/v4.0.30319")
+    if(turzx_csc)
+        set(sensor_helper "${CMAKE_CURRENT_BINARY_DIR}/turzx-sensors.exe")
+        file(TO_NATIVE_PATH "${sensor_helper}" sensor_helper_native)
+        file(TO_NATIVE_PATH "${lhm_dir}/LibreHardwareMonitorLib.dll" lhm_library_native)
+        file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/desktop/windows/SensorBridge.cs" sensor_source_native)
+        add_custom_command(OUTPUT "${sensor_helper}"
+            COMMAND "${turzx_csc}" /nologo /target:exe /optimize+ /platform:anycpu
+                /reference:System.Web.Extensions.dll
+                "/reference:${lhm_library_native}" "/out:${sensor_helper_native}" "${sensor_source_native}"
+            DEPENDS desktop/windows/SensorBridge.cs "${lhm_dir}/LibreHardwareMonitorLib.dll"
+            VERBATIM)
+        add_custom_target(turzx-sensors ALL
+            COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${lhm_dir}" "$<TARGET_FILE_DIR:turzx-dashboard>/LibreHardwareMonitor"
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${sensor_helper}" "$<TARGET_FILE_DIR:turzx-dashboard>/LibreHardwareMonitor"
+            DEPENDS "${sensor_helper}"
+            VERBATIM)
+        add_dependencies(turzx-dashboard turzx-sensors)
+    endif()
 endif()
 
 qt_add_resources(turzx-dashboard dashboard_assets
@@ -51,9 +68,11 @@ install(TARGETS turzx-dashboard RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 if(WIN32)
     qt_generate_deploy_app_script(TARGET turzx-dashboard OUTPUT_SCRIPT deploy_script NO_TRANSLATIONS)
     install(SCRIPT ${deploy_script})
-    install(FILES desktop/windows/read-lhm.ps1 DESTINATION ${CMAKE_INSTALL_BINDIR})
-    install(DIRECTORY external/LibreHardwareMonitor/ DESTINATION ${CMAKE_INSTALL_BINDIR}/LibreHardwareMonitor
-        FILES_MATCHING PATTERN "*.dll" PATTERN "LICENSE")
+    if(turzx_csc)
+        install(FILES "${sensor_helper}" DESTINATION ${CMAKE_INSTALL_BINDIR}/LibreHardwareMonitor)
+        install(DIRECTORY "${lhm_dir}/" DESTINATION ${CMAKE_INSTALL_BINDIR}/LibreHardwareMonitor
+            FILES_MATCHING PATTERN "*.dll" PATTERN "LICENSE")
+    endif()
 else()
     install(FILES desktop/linux/io.github.maarekxl.TurzxDashboard.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
@@ -71,6 +90,10 @@ if(BUILD_TESTING)
     add_test(NAME rev-a-protocol COMMAND reva-test)
     add_test(NAME desktop-smoke COMMAND turzx-dashboard --self-test)
     set_tests_properties(desktop-smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 20)
+    if(WIN32 AND turzx_csc)
+        add_test(NAME windows-sensor-bridge COMMAND "$<TARGET_FILE_DIR:turzx-dashboard>/LibreHardwareMonitor/turzx-sensors.exe" --self-test)
+        set_tests_properties(windows-sensor-bridge PROPERTIES TIMEOUT 15)
+    endif()
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         find_package(Python3 QUIET COMPONENTS Interpreter)
         if(Python3_Interpreter_FOUND)
