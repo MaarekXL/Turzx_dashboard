@@ -60,7 +60,7 @@ cmake --build build --config Release
 # Add your Qt SDK's bin directory to PATH for CTest.
 $env:PATH = "C:\Qt\6.8.3\msvc2022_64\bin;$env:PATH"
 ctest --test-dir build -C Release --output-on-failure
-cmake --install build --config Release --prefix stage
+cmake --install build --config Release --prefix (Join-Path $PWD 'stage')
 ```
 
 On Ubuntu 24.04 or Debian, install `build-essential cmake ninja-build qt6-base-dev libqt6serialport6-dev`. Python 3 enables the optional Linux serial integration test.

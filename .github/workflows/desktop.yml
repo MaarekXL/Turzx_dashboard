@@ -36,7 +36,16 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           ctest --test-dir build -C Release --output-on-failure
       - name: Stage portable application
-        run: cmake --install build --config Release --prefix stage
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if ($vs) {
+            $env:VCINSTALLDIR = Join-Path $vs 'VC'
+            $redist = Get-ChildItem (Join-Path $vs 'VC\Redist\MSVC') -Directory -ErrorAction SilentlyContinue |
+              Sort-Object Name -Descending | Select-Object -First 1
+            if ($redist) { $env:VCToolsRedistDir = $redist.FullName }
+          }
+          cmake --install build --config Release --prefix (Join-Path $PWD 'stage')
       - name: Verify the deployed application
         run: |
           Remove-Item Env:QT_PLUGIN_PATH -ErrorAction SilentlyContinue
