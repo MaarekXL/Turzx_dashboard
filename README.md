@@ -10,6 +10,11 @@ Qt 6 dashboard for the **3.5″ TURZX / USBPCMonitor Rev A** display on Windows 
 - [Download the Windows or Ubuntu build from GitHub Actions](https://github.com/MaarekXL/Turzx_dashboard/actions/workflows/desktop.yml)
 - [Installation and theme guide](desktop/README.md)
 
+## Desktop dependencies
+
+- **Windows x64.** The installer includes the Qt 6 and Visual C++ runtimes and LibreHardwareMonitor. Install [PawnIO](https://github.com/namazso/PawnIO.Setup/releases) separately and run TURZX as administrator to read protected sensors such as CPU temperature, package power, and fan speed. The USB display controls work without PawnIO.
+- **Ubuntu 24.04 x64.** Install `libqt6widgets6t64`, `libqt6serialport6`, and `qt6-qpa-plugins` with APT. Hardware monitoring uses the Linux kernel’s sensor interfaces.
+
 ## Python dashboards
 
 A lightweight **480×320 hardware monitor** for the **UsbPCMonitor / TURZX-style 3.5" display (Hardware Revision A)**.
