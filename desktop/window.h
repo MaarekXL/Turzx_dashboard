@@ -1,0 +1,90 @@
+#pragma once
+
+#include "themes.h"
+#include <QMainWindow>
+#include <QThread>
+#include <memory>
+
+class QAction;
+class QCloseEvent;
+class QComboBox;
+class QDoubleSpinBox;
+class QLabel;
+class QMenu;
+class QPushButton;
+class QSettings;
+class QSlider;
+class QSystemTrayIcon;
+class QTimer;
+class Preview;
+
+class Window : public QMainWindow
+{
+    Q_OBJECT
+public:
+    Window(const QString &dataDirectory, bool previewOnly, bool demoPreview = false);
+    ~Window() override;
+    bool hasTray() const;
+
+signals:
+    void displayConfiguration(const QString &port, int orientation, int brightness, bool powered);
+    void frameReady(const QImage &frame, bool forceFull);
+    void clearDisplay();
+    void resumeDisplay();
+    void resetDisplay();
+    void requestSample();
+    void stopDisplay();
+
+protected:
+    void closeEvent(QCloseEvent *event) override;
+
+private:
+    void buildUi();
+    void setupTray();
+    void loadSettings();
+    void saveSettings();
+    void activateTheme(int index);
+    void importFromFile();
+    void populateThemes(int selected);
+    void refreshPorts();
+    void deviceStatus(const QString &text, bool connected);
+    void setPower(bool enabled);
+    void configureDisplay();
+    void updateImages(bool forceFull = false);
+    void readSample(const Snapshot &snapshot);
+    void openWindow();
+
+    QString themesDirectory_;
+    std::unique_ptr<QSettings> settings_;
+    QList<Theme> themes_;
+    Snapshot snapshot_ = Sensors::demo();
+    History history_;
+    QThread displayThread_;
+    QThread sensorsThread_;
+    QTimer *refresh_ = nullptr;
+    QComboBox *themePicker_ = nullptr;
+    QComboBox *portPicker_ = nullptr;
+    QComboBox *orientation_ = nullptr;
+    QLabel *description_ = nullptr;
+    QLabel *activeLabel_ = nullptr;
+    QLabel *brightnessLabel_ = nullptr;
+    QLabel *connectionLabel_ = nullptr;
+    Preview *preview_ = nullptr;
+    QPushButton *applyButton_ = nullptr;
+    QPushButton *powerButton_ = nullptr;
+    QPushButton *clearButton_ = nullptr;
+    QPushButton *resetButton_ = nullptr;
+    QSlider *brightness_ = nullptr;
+    QDoubleSpinBox *period_ = nullptr;
+    QSystemTrayIcon *tray_ = nullptr;
+    QAction *powerAction_ = nullptr;
+    QMenu *trayThemes_ = nullptr;
+    int activeTheme_ = 0;
+    bool previewOnly_;
+    bool connected_ = false;
+    bool powered_ = true;
+    bool paused_ = false;
+    bool quitting_ = false;
+    bool samplePending_ = false;
+    bool haveSample_ = false;
+};
