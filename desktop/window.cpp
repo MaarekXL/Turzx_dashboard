@@ -25,6 +25,12 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <shellapi.h>
+#include <shlobj.h>
+#endif
+
 namespace {
 QIcon displayIcon()
 {
@@ -239,6 +245,26 @@ void Window::buildUi(const QString &language)
     screenLayout->addLayout(caption);
     preview_ = new Preview;
     screenLayout->addWidget(preview_, 1);
+    auto *sensors = new QHBoxLayout;
+    sensorLabel_ = new QLabel;
+    sensorLabel_->setTextFormat(Qt::PlainText);
+    sensorLabel_->setProperty("role", "muted");
+    sensors->addWidget(sensorLabel_, 1);
+#ifdef Q_OS_WIN
+    elevateButton_ = new QPushButton(tr("Enable CPU sensors"));
+    sensors->addWidget(elevateButton_);
+    elevateButton_->hide();
+    connect(elevateButton_, &QPushButton::clicked, this, [this] {
+        const auto exe = QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
+        const auto result = ShellExecuteW(nullptr, L"runas", reinterpret_cast<LPCWSTR>(exe.utf16()),
+                                          L"--wait-for-instance", nullptr, SW_SHOWNORMAL);
+        if (reinterpret_cast<INT_PTR>(result) > 32) {
+            saveSettings();
+            qApp->quit();
+        }
+    });
+#endif
+    screenLayout->addLayout(sensors);
     columns->addWidget(screen, 1);
 
     auto *controls = new QVBoxLayout;
@@ -302,6 +328,23 @@ void Window::buildUi(const QString &language)
     languagePicker->addItem(QStringLiteral("Français"), QStringLiteral("fr"));
     languagePicker->setCurrentIndex(languagePicker->findData(language));
     settings->addRow(tr("Language"), languagePicker);
+    gpuPicker_ = new Dropdown;
+    gpuPicker_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    gpuPicker_->setMinimumContentsLength(12);
+    gpuPicker_->addItem(tr("Automatic"), QString());
+    gpuPicker_->setEnabled(false);
+    settings->addRow(tr("Graphics card"), gpuPicker_);
+    connect(gpuPicker_, &QComboBox::activated, this, [this](int index) {
+        gpuKey_ = gpuPicker_->itemData(index).toString();
+        applyGpuReading(snapshot_, gpuKey_);
+        const auto metrics = history_.keys();
+        for (const auto &metric : metrics) {
+            if (metric.startsWith(QStringLiteral("gpu_")) || metric.startsWith(QStringLiteral("vram_")))
+                history_.remove(metric);
+        }
+        updateImages();
+        saveSettings();
+    });
     connect(languagePicker, &QComboBox::activated, this, [this, languagePicker, language](int index) {
         const auto selected = languagePicker->itemData(index).toString();
         if (selected != language)
@@ -365,6 +408,7 @@ void Window::loadSettings()
     const QSignalBlocker blockBrightness(brightness_);
     const QSignalBlocker blockPeriod(period_);
     powered_ = settings_->value(QStringLiteral("display/powered"), true).toBool();
+    gpuKey_ = settings_->value(QStringLiteral("telemetry/gpu")).toString();
     brightness_->setValue(settings_->value(QStringLiteral("display/brightness"), 30).toInt());
     period_->setValue(settings_->value(QStringLiteral("display/refresh"), 1.0).toDouble());
     const auto port = settings_->value(QStringLiteral("display/port")).toString();
@@ -399,6 +443,7 @@ void Window::saveSettings()
     settings_->setValue(QStringLiteral("display/port"), portPicker_->currentData());
     settings_->setValue(QStringLiteral("display/orientation"), orientation_->currentData());
     settings_->setValue(QStringLiteral("theme/active"), themes_.at(activeTheme_).id);
+    settings_->setValue(QStringLiteral("telemetry/gpu"), gpuKey_);
     settings_->setValue(QStringLiteral("window/geometry"), saveGeometry());
 }
 
@@ -559,6 +604,8 @@ void Window::readSample(const Snapshot &snapshot)
     samplePending_ = false;
     haveSample_ = true;
     snapshot_ = snapshot;
+    applyGpuReading(snapshot_, gpuKey_);
+    updateSensorControls();
     QHash<QString, bool> used;
     for (const auto &theme : themes_) {
         for (const auto &widget : theme.widgets) {
@@ -567,8 +614,8 @@ void Window::readSample(const Snapshot &snapshot)
         }
     }
     for (auto it = used.cbegin(); it != used.cend(); ++it) {
-        const auto value = snapshot.numbers.constFind(it.key());
-        if (value == snapshot.numbers.cend()) {
+        const auto value = snapshot_.numbers.constFind(it.key());
+        if (value == snapshot_.numbers.cend()) {
             history_.remove(it.key());
             continue;
         }
@@ -578,6 +625,42 @@ void Window::readSample(const Snapshot &snapshot)
         samples.append(value.value());
     }
     updateImages();
+}
+
+void Window::updateSensorControls()
+{
+    const auto &gpus = snapshot_.gpus;
+    bool changed = gpuPicker_->count() != gpus.size() + 1;
+    for (qsizetype i = 0; !changed && i < gpus.size(); ++i)
+        changed = gpuPicker_->itemData(int(i) + 1).toString() != gpus.at(i).key;
+    if (changed) {
+        const QSignalBlocker blocker(gpuPicker_);
+        gpuPicker_->clear();
+        gpuPicker_->addItem(tr("Automatic"), QString());
+        for (const auto &gpu : gpus)
+            gpuPicker_->addItem(gpu.name, gpu.key);
+        gpuPicker_->setCurrentIndex(qMax(0, gpuPicker_->findData(gpuKey_)));
+        gpuPicker_->setEnabled(!gpus.isEmpty());
+    }
+
+    const auto metrics = snapshot_.numbers.constFind(QStringLiteral("cpu_temp"));
+    const bool hasTemperature = metrics != snapshot_.numbers.cend();
+    const auto diagnostic = snapshot_.text.value(QStringLiteral("cpu_sensor_status"));
+    const bool accessDenied = diagnostic == QStringLiteral("access_denied");
+    const auto source = snapshot_.text.value(QStringLiteral("cpu_sensor_source"));
+    if (hasTemperature) {
+        const auto value = tr("CPU temperature: %1 °C").arg(QLocale().toString(metrics.value(), 'f', 1));
+        sensorLabel_->setText(value);
+        sensorLabel_->setToolTip(source);
+    } else {
+        sensorLabel_->setText(accessDenied ? tr("CPU temperature · administrator access required")
+            : diagnostic == QStringLiteral("driver_unavailable") ? tr("CPU temperature · PawnIO unavailable")
+            : tr("CPU temperature unavailable"));
+        sensorLabel_->setToolTip(sensorLabel_->text());
+    }
+#ifdef Q_OS_WIN
+    elevateButton_->setVisible(!previewOnly_ && !hasTemperature && accessDenied && !IsUserAnAdmin());
+#endif
 }
 
 void Window::openWindow()

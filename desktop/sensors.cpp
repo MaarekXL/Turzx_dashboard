@@ -8,8 +8,12 @@
 #include <QJsonObject>
 #include <QLibrary>
 #include <QProcess>
+#include <QJsonArray>
+#include <QRegularExpression>
 #include <QStorageInfo>
 #include <QSysInfo>
+#include <algorithm>
+#include <cmath>
 
 #ifdef Q_OS_WIN
 #include <winsock2.h>
@@ -206,7 +210,7 @@ void readHwmon(Snapshot &out)
             const auto raw = readFile(device.filePath(file)).toDouble(&ok);
             if (!ok)
                 continue;
-            if (cpu && prefix.startsWith(QStringLiteral("temp"))) {
+            if (cpu && prefix.startsWith(QStringLiteral("temp")) && raw > 0 && raw <= 150000) {
                 const int rank = label.contains("package") || label == "tdie" ? 3 : label == "tctl" ? 2 : 1;
                 if (rank > tempRank) {
                     out.numbers.insert(QStringLiteral("cpu_temp"), raw / 1000.0);
@@ -220,12 +224,129 @@ void readHwmon(Snapshot &out)
         }
     }
 }
+
+void readDrmGpus(QList<GpuReading> &gpus)
+{
+    const QDir drm(QStringLiteral("/sys/class/drm"));
+    const QRegularExpression cardName(QStringLiteral("^card\\d+$"));
+    for (const auto &card : drm.entryList({QStringLiteral("card*")}, QDir::Dirs)) {
+        if (!cardName.match(card).hasMatch())
+            continue;
+        const QDir device(drm.filePath(card + QStringLiteral("/device")));
+        const auto vendorId = readFile(device.filePath(QStringLiteral("vendor"))).trimmed();
+        const auto vendor = vendorId == "0x1002" ? QStringLiteral("amd")
+                            : vendorId == "0x8086" ? QStringLiteral("intel") : QString();
+        if (vendor.isEmpty())
+            continue;
+        auto name = QString::fromUtf8(readFile(device.filePath(QStringLiteral("product_name"))).trimmed());
+        if (name.isEmpty())
+            name = (vendorId == "0x1002" ? QStringLiteral("AMD Radeon") : QStringLiteral("Intel Graphics"))
+                   + QStringLiteral(" · ") + card;
+        const auto pciPath = device.canonicalPath();
+        GpuReading gpu{QStringLiteral("drm:") + (pciPath.isEmpty() ? card : QFileInfo(pciPath).fileName()),
+                       name, vendor, {}};
+        const auto insert = [&gpu](const char *key, const QString &path, double divisor, double minimum, double maximum) {
+            bool ok = false;
+            const auto value = readFile(path).trimmed().toDouble(&ok) / divisor;
+            if (ok && value >= minimum && value <= maximum)
+                gpu.numbers.insert(QString::fromLatin1(key), value);
+        };
+        insert("gpu_usage", device.filePath(QStringLiteral("gpu_busy_percent")), 1, 0, 100);
+        insert("gpu_clock", drm.filePath(card + QStringLiteral("/gt_cur_freq_mhz")), 1, 0, 20000);
+        if (!gpu.numbers.contains(QStringLiteral("gpu_clock")))
+            insert("gpu_clock", device.filePath(QStringLiteral("tile0/gt0/freq0/cur_freq")), 1, 0, 20000);
+        const QDir sensors(device.filePath(QStringLiteral("hwmon")));
+        for (const auto &entry : sensors.entryList({QStringLiteral("hwmon*")}, QDir::Dirs)) {
+            const QDir hwmon(sensors.filePath(entry));
+            insert("gpu_temp", hwmon.filePath(QStringLiteral("temp1_input")), 1000, 0.1, 150);
+            insert("gpu_power", hwmon.filePath(QStringLiteral("power1_average")), 1000000, 0, 1000);
+            if (!gpu.numbers.contains(QStringLiteral("gpu_power")))
+                insert("gpu_power", hwmon.filePath(QStringLiteral("power1_input")), 1000000, 0, 1000);
+            if (!gpu.numbers.contains(QStringLiteral("gpu_clock")))
+                insert("gpu_clock", hwmon.filePath(QStringLiteral("freq1_input")), 1000000, 0, 20000);
+        }
+        if (vendorId == "0x1002") {
+            insert("vram_total", device.filePath(QStringLiteral("mem_info_vram_total")), gib, 0.001, 1024);
+            insert("vram_used", device.filePath(QStringLiteral("mem_info_vram_used")), gib, 0, 1024);
+            const auto total = gpu.numbers.value(QStringLiteral("vram_total"));
+            const auto used = gpu.numbers.value(QStringLiteral("vram_used"), -1);
+            if (total > 0 && used >= 0 && used <= total)
+                gpu.numbers.insert(QStringLiteral("vram_percent"), 100 * used / total);
+        }
+        gpus.append(std::move(gpu));
+    }
+}
 #endif
+
+#ifdef Q_OS_WIN
+QHash<QString, double> readNumbers(const QJsonObject &object)
+{
+    QHash<QString, double> result;
+    for (auto it = object.begin(); it != object.end(); ++it) {
+        if (it.value().isDouble() && std::isfinite(it.value().toDouble()))
+            result.insert(it.key(), it.value().toDouble());
+    }
+    return result;
+}
+#endif
+
+QString comparableGpuName(QString name)
+{
+    name = name.toCaseFolded();
+    name.remove(QStringLiteral("nvidia"));
+    name.remove(QStringLiteral("geforce"));
+    return name.simplified();
+}
+
+void mergeNvidia(QList<GpuReading> &gpus, const QList<GpuReading> &direct)
+{
+    for (const auto &reading : direct) {
+        const auto name = comparableGpuName(reading.name);
+        auto same = [&name](const GpuReading &gpu) {
+            return gpu.vendor == QStringLiteral("nvidia") && comparableGpuName(gpu.name) == name;
+        };
+        auto driver = std::find_if(gpus.begin(), gpus.end(), same);
+        if (driver != gpus.end() && std::count_if(gpus.cbegin(), gpus.cend(), same) == 1
+            && std::count_if(direct.cbegin(), direct.cend(), same) == 1) {
+            driver->key = reading.key;
+            for (auto it = reading.numbers.cbegin(); it != reading.numbers.cend(); ++it)
+                driver->numbers.insert(it.key(), it.value());
+        } else {
+            gpus.append(reading);
+        }
+    }
+}
+}
+
+QString applyGpuReading(Snapshot &snapshot, const QString &preferredKey)
+{
+    if (snapshot.gpus.isEmpty())
+        return {};
+    for (auto it = snapshot.numbers.begin(); it != snapshot.numbers.end();) {
+        if (it.key().startsWith(QStringLiteral("gpu_")) || it.key().startsWith(QStringLiteral("vram_")))
+            it = snapshot.numbers.erase(it);
+        else
+            ++it;
+    }
+    const auto requested = std::find_if(snapshot.gpus.cbegin(), snapshot.gpus.cend(), [&preferredKey](const auto &gpu) {
+        return gpu.key == preferredKey;
+    });
+    const auto rank = [](const GpuReading &gpu) {
+        return gpu.numbers.value(QStringLiteral("vram_total")) * 10
+             + (gpu.vendor == QStringLiteral("nvidia") ? 2 : gpu.vendor == QStringLiteral("amd") ? 1 : 0);
+    };
+    const auto best = requested != snapshot.gpus.cend() ? requested
+        : std::max_element(snapshot.gpus.cbegin(), snapshot.gpus.cend(), [&rank](const auto &left, const auto &right) {
+            return rank(left) < rank(right);
+        });
+    snapshot.text.insert(QStringLiteral("gpu_name"), best->name);
+    for (auto it = best->numbers.cbegin(); it != best->numbers.cend(); ++it)
+        snapshot.numbers.insert(it.key(), it.value());
+    return best->key;
 }
 
 struct Sensors::Nvml {
     QLibrary library;
-    void *device = nullptr;
     bool initialized = false;
 
     using Query = int (*)(void *, unsigned *);
@@ -260,12 +381,9 @@ struct Sensors::Nvml {
         if (!library.isLoaded())
             return;
         const auto init = find<int (*)()>("nvmlInit_v2");
-        const auto getDevice = find<int (*)(unsigned, void **)>("nvmlDeviceGetHandleByIndex_v2");
         if (!init || init() != 0)
             return;
         initialized = true;
-        if (getDevice && getDevice(0, &device) != 0)
-            device = nullptr;
     }
 
     ~Nvml()
@@ -276,14 +394,36 @@ struct Sensors::Nvml {
         }
     }
 
-    void read(Snapshot &out)
+    QList<GpuReading> read()
     {
-        if (!device)
-            return;
+        QList<GpuReading> result;
+        if (!initialized)
+            return result;
+        unsigned count = 0;
+        const auto getCount = find<int (*)(unsigned *)>("nvmlDeviceGetCount_v2");
+        const auto getDevice = find<int (*)(unsigned, void **)>("nvmlDeviceGetHandleByIndex_v2");
+        if (!getCount || !getDevice || getCount(&count) != 0)
+            return result;
+        for (unsigned index = 0; index < count; ++index) {
+            void *device = nullptr;
+            if (getDevice(index, &device) == 0 && device)
+                result.append(readDevice(device, index));
+        }
+        return result;
+    }
+
+    GpuReading readDevice(void *device, unsigned index)
+    {
+        GpuReading out{QStringLiteral("nvml:%1").arg(index), QStringLiteral("NVIDIA GPU %1").arg(index + 1),
+                       QStringLiteral("nvidia"), {}};
+        char uuid[96] = {};
+        const auto getUuid = find<int (*)(void *, char *, unsigned)>("nvmlDeviceGetUUID");
+        if (getUuid && getUuid(device, uuid, sizeof(uuid)) == 0)
+            out.key = QStringLiteral("nvml:") + QString::fromLatin1(uuid);
         char name[96] = {};
         const auto getName = find<int (*)(void *, char *, unsigned)>("nvmlDeviceGetName");
         if (getName && getName(device, name, sizeof(name)) == 0)
-            out.text.insert(QStringLiteral("gpu_name"), QString::fromUtf8(name));
+            out.name = QString::fromUtf8(name);
         Usage usage{};
         const auto getUsage = find<int (*)(void *, Usage *)>("nvmlDeviceGetUtilizationRates");
         if (getUsage && getUsage(device, &usage) == 0)
@@ -308,6 +448,7 @@ struct Sensors::Nvml {
         const auto fan = find<Query>("nvmlDeviceGetFanSpeed");
         if (fan && fan(device, &value) == 0)
             out.numbers.insert(QStringLiteral("gpu_fan"), value);
+        return out;
     }
 };
 
@@ -331,10 +472,17 @@ void Sensors::start()
                 const auto payload = QJsonDocument::fromJson(lhm_->readLine()).object();
                 if (payload.isEmpty())
                     continue;
-                hardware_.clear();
-                for (auto it = payload.begin(); it != payload.end(); ++it) {
-                    if (it.value().isDouble())
-                        hardware_.insert(it.key(), it.value().toDouble());
+                hardware_ = {};
+                hardware_.numbers = readNumbers(payload.value(QStringLiteral("numbers")).toObject());
+                hardware_.text.insert(QStringLiteral("cpu_sensor_source"), payload.value(QStringLiteral("cpuSource")).toString());
+                hardware_.text.insert(QStringLiteral("cpu_sensor_status"), payload.value(QStringLiteral("driver")).toString());
+                for (const auto &value : payload.value(QStringLiteral("gpus")).toArray()) {
+                    const auto gpu = value.toObject();
+                    const auto key = gpu.value(QStringLiteral("key")).toString();
+                    if (!key.isEmpty())
+                        hardware_.gpus.append({key, gpu.value(QStringLiteral("name")).toString(),
+                            gpu.value(QStringLiteral("vendor")).toString(),
+                            readNumbers(gpu.value(QStringLiteral("numbers")).toObject())});
                 }
                 lastHardwareTime_ = clock_.elapsed();
             }
@@ -390,11 +538,15 @@ void Sensors::sample()
 
 #ifdef Q_OS_WIN
     if (lastHardwareTime_ >= 0 && elapsed - lastHardwareTime_ < 5000) {
-        for (auto it = hardware_.cbegin(); it != hardware_.cend(); ++it)
+        for (auto it = hardware_.numbers.cbegin(); it != hardware_.numbers.cend(); ++it)
             out.numbers.insert(it.key(), it.value());
+        for (auto it = hardware_.text.cbegin(); it != hardware_.text.cend(); ++it)
+            out.text.insert(it.key(), it.value());
+        out.gpus = hardware_.gpus;
     }
 #else
     readHwmon(out);
+    readDrmGpus(out.gpus);
     bool energyOk = false;
     const auto energy = readFile(QStringLiteral("/sys/class/powercap/intel-rapl:0/energy_uj")).toULongLong(&energyOk);
     if (energyOk) {
@@ -407,7 +559,7 @@ void Sensors::sample()
     }
 #endif
     if (nvml_)
-        nvml_->read(out);
+        mergeNvidia(out.gpus, nvml_->read());
     emit sampled(out);
 }
 

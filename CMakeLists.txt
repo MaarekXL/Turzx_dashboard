@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(TurzxDashboard VERSION 1.1.0 LANGUAGES C CXX)
+project(TurzxDashboard VERSION 1.2.0 LANGUAGES C CXX)
 
 include(CTest)
 include(GNUInstallDirs)
@@ -34,7 +34,7 @@ if(WIN32)
     target_include_directories(turzx-dashboard PRIVATE desktop/assets)
     target_compile_definitions(turzx-dashboard PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN
         _WIN32_WINNT=0x0601)
-    target_link_libraries(turzx-dashboard PRIVATE iphlpapi PowrProf advapi32)
+    target_link_libraries(turzx-dashboard PRIVATE iphlpapi PowrProf advapi32 shell32)
     set(lhm_dir "${CMAKE_CURRENT_SOURCE_DIR}/external/LibreHardwareMonitor")
     find_program(turzx_csc NAMES csc.exe
         HINTS "$ENV{WINDIR}/Microsoft.NET/Framework64/v4.0.30319")

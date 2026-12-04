@@ -14,6 +14,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTranslator>
+#include <algorithm>
 
 namespace {
 class ApplicationText
@@ -78,8 +79,28 @@ int selfTest(QApplication &app, const QString &language, const QString &expected
     const auto themes = loadThemes(path);
     if (!test(storage.isValid() && themes.size() == 3, "three bundled themes"))
         return 1;
+    Snapshot graphics;
+    graphics.gpus = {
+        {QStringLiteral("amd"), QStringLiteral("Radeon"), QStringLiteral("amd"),
+         {{QStringLiteral("gpu_usage"), 28}, {QStringLiteral("vram_total"), 16}}},
+        {QStringLiteral("intel"), QStringLiteral("Intel Graphics"), QStringLiteral("intel"),
+         {{QStringLiteral("gpu_usage"), 17}}},
+        {QStringLiteral("nvidia"), QStringLiteral("GeForce"), QStringLiteral("nvidia"),
+         {{QStringLiteral("gpu_temp"), 52}, {QStringLiteral("vram_total"), 8}}}
+    };
+    if (!test(applyGpuReading(graphics, {}) == QStringLiteral("amd"), "automatic selects dedicated GPU by VRAM")
+        || !test(applyGpuReading(graphics, QStringLiteral("nvidia")) == QStringLiteral("nvidia")
+                 && !graphics.numbers.contains(QStringLiteral("gpu_usage")), "GPU switch clears previous adapter metrics")
+        || !test(applyGpuReading(graphics, QStringLiteral("intel")) == QStringLiteral("intel")
+                 && !graphics.numbers.contains(QStringLiteral("vram_total")), "Intel data excludes discrete GPU memory"))
+        return 1;
     QImage previous;
     for (const auto &theme : themes) {
+        const auto temperature = std::find_if(theme.widgets.cbegin(), theme.widgets.cend(), [](const auto &widget) {
+            return widget.metric == QStringLiteral("cpu_temp") && widget.size >= 24;
+        });
+        if (!test(temperature != theme.widgets.cend(), "built-in theme emphasizes the CPU temperature"))
+            return 1;
         const auto landscape = renderTheme(theme, Sensors::demo(), {}, REVA_LANDSCAPE);
         const auto portrait = renderTheme(theme, Sensors::demo(), {}, REVA_PORTRAIT);
         if (!test(landscape.size() == QSize(480, 320) && landscape.format() == QImage::Format_RGB32
@@ -163,7 +184,9 @@ int main(int argc, char **argv)
                                       QStringLiteral("en|fr"));
     QCommandLineOption expected(QStringLiteral("expect-language"), QStringLiteral("en|fr"), QStringLiteral("en|fr"));
     expected.setFlags(QCommandLineOption::HiddenFromHelp);
-    parser.addOptions({preview, minimized, smoke, override, expected});
+    QCommandLineOption waitForInstance(QStringLiteral("wait-for-instance"));
+    waitForInstance.setFlags(QCommandLineOption::HiddenFromHelp);
+    parser.addOptions({preview, minimized, smoke, override, expected, waitForInstance});
     parser.process(app);
     if (parser.isSet(override)) {
         language = parser.value(override);
@@ -180,7 +203,7 @@ int main(int argc, char **argv)
         return 1;
     }
     QLockFile lock(QDir(root).filePath(QStringLiteral("dashboard.lock")));
-    if (!parser.isSet(preview) && !lock.tryLock(0)) {
+    if (!parser.isSet(preview) && !lock.tryLock(parser.isSet(waitForInstance) ? 10000 : 0)) {
         const auto message = lock.error() == QLockFile::LockFailedError
             ? ApplicationText::tr("The dashboard is already running. Open it from the system tray or taskbar.")
             : ApplicationText::tr("Could not lock the application data directory.");
