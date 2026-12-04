@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "name": "CPU and GPU example",
+  "name": "CPU / GPU",
   "description": "A starting layout with an optional PNG background.",
   "descriptionFr": "Un modèle de départ avec fond PNG facultatif.",
   "backgroundColor": "#0b1518",

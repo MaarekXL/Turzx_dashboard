@@ -221,6 +221,7 @@ void Window::buildUi(const QString &language)
         QFrame#card { background: #172229; border: 1px solid #293943; border-radius: 12px; }
         QPushButton, QComboBox, QSpinBox, QDoubleSpinBox { background: #21323b; color: #e8f1ef;
             border: 1px solid #384d59; border-radius: 6px; padding: 6px 10px; min-height: 19px; }
+        QComboBox, QSpinBox, QDoubleSpinBox { padding-top: 3px; padding-bottom: 3px; min-height: 16px; }
         QComboBox { padding-right: 22px; }
         QComboBox::drop-down { width: 18px; border: 0; }
         QComboBox::down-arrow { image: none; }
@@ -334,6 +335,9 @@ void Window::buildUi(const QString &language)
     auto *draftActions = new QHBoxLayout;
     auto *saveDraft = new QPushButton(tr("Add to library"));
     auto *discardDraft = new QPushButton(tr("Close preview"));
+    const int buttonHeight = saveDraft->fontMetrics().height() + 14;
+    saveDraft->setMinimumHeight(buttonHeight);
+    discardDraft->setMinimumHeight(buttonHeight);
     draftActions->addWidget(saveDraft);
     draftActions->addWidget(discardDraft);
     draftLayout->addLayout(draftActions);
@@ -350,6 +354,7 @@ void Window::buildUi(const QString &language)
     deviceLayout->addWidget(heading(tr("Display")));
     auto *settings = new QFormLayout;
     settings->setLabelAlignment(Qt::AlignLeft);
+    settings->setVerticalSpacing(6);
     portPicker_ = new Dropdown;
     portPicker_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     portPicker_->setMinimumContentsLength(9);
@@ -392,6 +397,10 @@ void Window::buildUi(const QString &language)
     gpuPicker_->addItem(tr("Automatic"), QString());
     gpuPicker_->setEnabled(false);
     settings->addRow(tr("Graphics card"), gpuPicker_);
+    const int fieldHeight = portPicker_->fontMetrics().height() + 10;
+    QWidget *const settingsFields[] = {portPicker_, orientation_, brightnessValue_, period_, languagePicker, gpuPicker_};
+    for (auto *field : settingsFields)
+        field->setMinimumHeight(fieldHeight);
     connect(gpuPicker_, &QComboBox::activated, this, [this](int index) {
         gpuKey_ = gpuPicker_->itemData(index).toString();
         applyGpuReading(snapshot_, gpuKey_);
@@ -422,13 +431,13 @@ void Window::buildUi(const QString &language)
     controls->addStretch();
 
     auto *controlColumn = new QWidget;
-    controlColumn->setFixedWidth(302);
+    controlColumn->setFixedWidth(330);
     controlColumn->setLayout(controls);
     columns->addWidget(controlColumn);
     tabs_->addTab(dashboardPage, tr("Dashboard"));
     tabs_->addTab(buildHelpPage(), tr("Help"));
     layout->addWidget(tabs_, 1);
-    resize(980, 645);
+    resize(980, 700);
 
     connect(importButton, &QPushButton::clicked, this, &Window::choosePreviewFile);
     connect(applyButton_, &QPushButton::clicked, this, [this] { activateTheme(themePicker_->currentIndex()); });
