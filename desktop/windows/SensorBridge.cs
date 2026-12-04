@@ -17,6 +17,8 @@ internal static class SensorBridge
         "CPU Package", "Core (Tdie)", "CPU (Tdie)", "Tdie", "Core (Tctl/Tdie)",
         "CPU (Tctl/Tdie)", "Tctl/Tdie", "Core Max", "Core Average", "Tctl"
     };
+    private const string Z87mGaming = "MSI Z87M GAMING (MS-7866)";
+    private const string Nct6779CpuFan = "/lpc/nct6779d/0/fan/1";
 
     [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, SetLastError = true, ExactSpelling = true)]
     private static extern SafeFileHandle Open(string path, uint access, uint share, IntPtr security,
@@ -47,8 +49,17 @@ internal static class SensorBridge
                 new Measurement("D3D Copy", SensorType.Load, 2)
             };
             double? temperature = Pick(sample, SensorType.Temperature, 0.1, 150, CpuTemperatures);
+            var genericFans = new[] {
+                new Measurement("Fan #1", SensorType.Fan, 1300, "/lpc/nct6779d/0/fan/0"),
+                new Measurement("Fan #2", SensorType.Fan, 1800, Nct6779CpuFan)
+            };
             return typeof(Computer).Assembly.GetName().Name == "LibreHardwareMonitorLib"
                 && temperature == 65 && GraphicsLoad(sample) == 24
+                && CpuFanSpeed(genericFans, Z87mGaming) == 1800
+                && CpuFanSpeed(genericFans.Take(1), Z87mGaming) == null
+                && CpuFanSpeed(genericFans, "Other motherboard") == null
+                && CpuFanSpeed(genericFans.Concat(new[] { new Measurement("CPU Fan", SensorType.Fan, 0) }),
+                    Z87mGaming) == 0
                 && Pick(sample.Take(1), SensorType.Temperature, 0.1, 150, CpuTemperatures) == null ? 0 : 1;
         }
 
@@ -83,12 +94,14 @@ internal static class SensorBridge
         public readonly string Name;
         public readonly SensorType Type;
         public readonly double Value;
+        public readonly string Identifier;
 
-        public Measurement(string name, SensorType type, double value)
+        public Measurement(string name, SensorType type, double value, string identifier = null)
         {
             Name = name;
             Type = type;
             Value = value;
+            Identifier = identifier;
         }
     }
 
@@ -110,7 +123,8 @@ internal static class SensorBridge
         {
             var value = sensor.Value;
             if (value.HasValue && !float.IsNaN(value.Value) && !float.IsInfinity(value.Value))
-                yield return new Measurement(sensor.Name, sensor.SensorType, value.Value);
+                yield return new Measurement(sensor.Name, sensor.SensorType, value.Value,
+                    sensor.SensorType == SensorType.Fan ? sensor.Identifier.ToString() : null);
         }
         foreach (var child in hardware.SubHardware)
         foreach (var measurement in ReadHardware(child))
@@ -143,6 +157,20 @@ internal static class SensorBridge
             ?? sensors.Where(sensor => sensor.Type == SensorType.Load && sensor.Value >= 0
                 && sensor.Value <= 100 && sensor.Name.StartsWith("D3D", StringComparison.OrdinalIgnoreCase))
                 .Select(sensor => (double?)sensor.Value).DefaultIfEmpty().Max();
+    }
+
+    private static double? CpuFanSpeed(IEnumerable<Measurement> sensors, string motherboard)
+    {
+        var fans = sensors.Where(sensor => sensor.Type == SensorType.Fan);
+        var named = fans.FirstOrDefault(sensor => sensor.Name.IndexOf("CPU", StringComparison.OrdinalIgnoreCase) >= 0);
+        if (named != null)
+            return named.Value;
+        if (!string.Equals(motherboard, Z87mGaming, StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        // NCT6779D channel 1 reads CPUFANIN from bank 4, index B2h (datasheet section 8.7.1).
+        var tachometer = fans.FirstOrDefault(sensor => sensor.Identifier == Nct6779CpuFan);
+        return tachometer == null ? (double?)null : tachometer.Value;
     }
 
     private static void Put(Dictionary<string, double> result, string key, double? value)
@@ -183,6 +211,8 @@ internal static class SensorBridge
         try
         {
             machine.Open();
+            var motherboard = machine.Hardware.FirstOrDefault(device => device.HardwareType == HardwareType.Motherboard);
+            var motherboardName = motherboard == null ? null : motherboard.Name;
             do
             {
                 var cpu = new List<Measurement>();
@@ -208,9 +238,7 @@ internal static class SensorBridge
                 Put(numbers, "cpu_clock", cpu.Where(sensor => sensor.Type == SensorType.Clock && sensor.Value > 0
                         && Regex.IsMatch(sensor.Name, @"^(CPU )?Core #\d", RegexOptions.IgnoreCase))
                     .Select(sensor => (double?)sensor.Value / 1000).DefaultIfEmpty().Average());
-                Put(numbers, "cpu_fan", board.Where(sensor => sensor.Type == SensorType.Fan
-                        && sensor.Name.IndexOf("CPU", StringComparison.OrdinalIgnoreCase) >= 0)
-                    .Select(sensor => (double?)sensor.Value).FirstOrDefault());
+                Put(numbers, "cpu_fan", CpuFanSpeed(board, motherboardName));
                 output.WriteLine(serializer.Serialize(new {
                     numbers = numbers, gpus = gpus, driver = driver,
                     cpuSource = temperature == null ? null : temperature.Name

@@ -5,8 +5,9 @@
 Qt 6 dashboard for the **3.5″ TURZX / USBPCMonitor Rev A** display on Windows and Linux, with live hardware monitoring, system tray controls, and an English/French interface.
 
 **Version 1.3.0** adds editable screen brightness, a bilingual Help tab with a JSON example, and PNG/JSON validation and preview before applying themes.
+**Version 1.3.1** restores the Windows CPU fan reading on the MSI Z87M GAMING.
 
-- [Download version 1.3.0 for Windows or Ubuntu](https://github.com/MaarekXL/Turzx_dashboard/actions/runs/47355004655#artifacts)
+- [Download the Windows or Ubuntu build from GitHub Actions](https://github.com/MaarekXL/Turzx_dashboard/actions/workflows/desktop.yml)
 - [Installation and theme guide](desktop/README.md)
 
 ## Python dashboards
