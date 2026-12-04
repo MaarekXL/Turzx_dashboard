@@ -26,9 +26,7 @@
 #include <QVBoxLayout>
 
 #ifdef Q_OS_WIN
-#include <windows.h>
-#include <shellapi.h>
-#include <shlobj.h>
+#include "windows/elevation.h"
 #endif
 
 namespace {
@@ -255,10 +253,7 @@ void Window::buildUi(const QString &language)
     sensors->addWidget(elevateButton_);
     elevateButton_->hide();
     connect(elevateButton_, &QPushButton::clicked, this, [this] {
-        const auto exe = QDir::toNativeSeparators(QCoreApplication::applicationFilePath());
-        const auto result = ShellExecuteW(nullptr, L"runas", reinterpret_cast<LPCWSTR>(exe.utf16()),
-                                          L"--wait-for-instance", nullptr, SW_SHOWNORMAL);
-        if (reinterpret_cast<INT_PTR>(result) > 32) {
+        if (win::relaunchElevated()) {
             saveSettings();
             qApp->quit();
         }
@@ -659,7 +654,7 @@ void Window::updateSensorControls()
         sensorLabel_->setToolTip(sensorLabel_->text());
     }
 #ifdef Q_OS_WIN
-    elevateButton_->setVisible(!previewOnly_ && !hasTemperature && accessDenied && !IsUserAnAdmin());
+    elevateButton_->setVisible(!previewOnly_ && !hasTemperature && accessDenied && !win::isElevated());
 #endif
 }
 

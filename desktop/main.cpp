@@ -16,6 +16,10 @@
 #include <QTranslator>
 #include <algorithm>
 
+#ifdef Q_OS_WIN
+#include "windows/elevation.h"
+#endif
+
 namespace {
 class ApplicationText
 {
@@ -27,14 +31,11 @@ bool supportedLanguage(const QString &language)
     return language == QStringLiteral("fr") || language == QStringLiteral("en");
 }
 
-QString preferredLanguage(const QSettings &settings)
+QString preferredLanguage(const QSettings &settings, const QSettings &installation)
 {
     const auto selected = settings.value(QStringLiteral("ui/language")).toString();
     if (supportedLanguage(selected))
         return selected;
-    const QDir application(QCoreApplication::applicationDirPath());
-    const QSettings installation(application.filePath(QStringLiteral("setup-language.ini")),
-                                 QSettings::IniFormat);
     const auto installed = installation.value(QStringLiteral("language")).toString();
     if (supportedLanguage(installed))
         return installed;
@@ -164,7 +165,9 @@ int main(int argc, char **argv)
         QStandardPaths::setTestModeEnabled(true);
     const auto root = QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation);
     QSettings settings(QDir(root).filePath(QStringLiteral("settings.ini")), QSettings::IniFormat);
-    QString language = preferredLanguage(settings);
+    const QDir application(QCoreApplication::applicationDirPath());
+    const QSettings installation(application.filePath(QStringLiteral("setup-language.ini")), QSettings::IniFormat);
+    QString language = preferredLanguage(settings, installation);
     QTranslator dashboard;
     QTranslator qtBase;
     setLanguage(language, dashboard, qtBase);
@@ -211,6 +214,13 @@ int main(int argc, char **argv)
         return 1;
     }
     bool startMinimized = parser.isSet(minimized);
+#ifdef Q_OS_WIN
+    // Keep the lock until this process exits so a successful elevated relaunch replaces it.
+    if (!parser.isSet(preview) && !parser.isSet(waitForInstance) && !win::isElevated()
+        && installation.value(QStringLiteral("adminLaunch")).toString() == QStringLiteral("1")
+        && win::relaunchElevated(startMinimized, parser.value(override)))
+        return 0;
+#endif
     while (true) {
         QString requestedLanguage;
         int result;

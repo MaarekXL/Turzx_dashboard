@@ -21,9 +21,18 @@ foreach ($language in 'fr', 'en') {
     New-Item -ItemType Directory -Force -Path $target | Out-Null
     $arguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/NOICONS',
         "/LANG=$language", ('/DIR="{0}"' -f $target), ('/LOG="{0}"' -f $setupLog))
+    $expectedAdmin = '1'
+    if ($language -eq 'en') {
+        $arguments += '/MERGETASKS="!adminlaunch"'
+        $expectedAdmin = '0'
+    }
     try {
         $process = Start-Process -FilePath $installerPath -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
         if ($process.ExitCode) { throw "Setup ($language) exited with $($process.ExitCode). See $setupLog." }
+        $preferences = Get-Content -LiteralPath (Join-Path $target 'bin/setup-language.ini')
+        if ($preferences -notcontains "adminLaunch=$expectedAdmin") {
+            throw "Setup ($language) did not save the selected administrator setting."
+        }
         $app = Join-Path $target 'bin/turzx-dashboard.exe'
         $check = @('--self-test', '--expect-language', $language)
         $program = Start-Process -FilePath $app -ArgumentList $check -WindowStyle Hidden -Wait -PassThru
@@ -37,5 +46,5 @@ foreach ($language in 'fr', 'en') {
     }
     if (Test-Path -LiteralPath (Join-Path $target 'bin/turzx-dashboard.exe')) { throw "Uninstall ($language) left the application behind." }
     if (Test-Path -LiteralPath (Join-Path $target 'bin/setup-language.ini')) { throw "Uninstall ($language) left the setup locale behind." }
-    Write-Output "Installer, $language application startup, and uninstall passed."
+    Write-Output "Installer, $language application startup (adminLaunch=$expectedAdmin), and uninstall passed."
 }
