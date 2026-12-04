@@ -12,6 +12,7 @@
 #include <QLocale>
 #include <QPainter>
 #include <QPainterPath>
+#include <QRegularExpression>
 #include <QTemporaryDir>
 #include <QUuid>
 
@@ -120,8 +121,21 @@ QString widgetValue(const Widget &widget, const Snapshot &snapshot)
 {
     if (widget.metric.isEmpty())
         return widget.value;
-    if (const auto value = snapshot.text.constFind(widget.metric); value != snapshot.text.cend())
-        return value.value();
+    if (const auto value = snapshot.text.constFind(widget.metric); value != snapshot.text.cend()) {
+        auto text = value.value();
+        if (widget.metric == QStringLiteral("cpu_name")) {
+            text.remove(QStringLiteral("(R)"), Qt::CaseInsensitive);
+            text.remove(QStringLiteral("(TM)"), Qt::CaseInsensitive);
+            text.remove(QRegularExpression(QStringLiteral("\\s+(?:CPU\\s+)?@.*$")));
+            text.remove(QRegularExpression(QStringLiteral("\\s+\\d+-Core Processor$")));
+            text.remove(QStringLiteral(" Processor"), Qt::CaseInsensitive);
+        } else if (widget.metric == QStringLiteral("gpu_name")) {
+            text.remove(QStringLiteral("NVIDIA GeForce "), Qt::CaseInsensitive);
+            text.remove(QStringLiteral("(R)"), Qt::CaseInsensitive);
+            text.remove(QStringLiteral("(TM)"), Qt::CaseInsensitive);
+        }
+        return text.simplified();
+    }
     if (const auto value = snapshot.numbers.constFind(widget.metric); value != snapshot.numbers.cend())
         return QString::number(value.value(), 'f', widget.precision) + widget.unit;
     return QStringLiteral("—");

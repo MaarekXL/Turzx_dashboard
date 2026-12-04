@@ -7,10 +7,20 @@
 
 class QProcess;
 
+struct GpuReading {
+    QString key;
+    QString name;
+    QString vendor;
+    QHash<QString, double> numbers;
+};
+
 struct Snapshot {
     QHash<QString, double> numbers;
     QHash<QString, QString> text;
+    QList<GpuReading> gpus;
 };
+
+QString applyGpuReading(Snapshot &snapshot, const QString &preferredKey);
 
 class Sensors : public QObject
 {
@@ -39,7 +49,7 @@ private:
     quint64 lastEnergy_ = 0;
     qint64 lastEnergyTime_ = -1;
     QProcess *lhm_ = nullptr;
-    QHash<QString, double> hardware_;
+    Snapshot hardware_;
     qint64 lastHardwareTime_ = -1;
     QString cpuName_;
 };

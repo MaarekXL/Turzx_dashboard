@@ -53,6 +53,7 @@ private:
     void configureDisplay();
     void updateImages(bool forceFull = false);
     void readSample(const Snapshot &snapshot);
+    void updateSensorControls();
     void openWindow();
 
     QString themesDirectory_;
@@ -66,21 +67,25 @@ private:
     QComboBox *themePicker_ = nullptr;
     QComboBox *portPicker_ = nullptr;
     QComboBox *orientation_ = nullptr;
+    QComboBox *gpuPicker_ = nullptr;
     QLabel *description_ = nullptr;
     QLabel *activeLabel_ = nullptr;
     QLabel *brightnessLabel_ = nullptr;
     QLabel *connectionLabel_ = nullptr;
+    QLabel *sensorLabel_ = nullptr;
     Preview *preview_ = nullptr;
     QPushButton *applyButton_ = nullptr;
     QPushButton *powerButton_ = nullptr;
     QPushButton *clearButton_ = nullptr;
     QPushButton *resetButton_ = nullptr;
+    QPushButton *elevateButton_ = nullptr;
     QSlider *brightness_ = nullptr;
     QDoubleSpinBox *period_ = nullptr;
     QSystemTrayIcon *tray_ = nullptr;
     QAction *powerAction_ = nullptr;
     QMenu *trayThemes_ = nullptr;
     int activeTheme_ = 0;
+    QString gpuKey_;
     bool previewOnly_;
     bool connected_ = false;
     bool powered_ = true;

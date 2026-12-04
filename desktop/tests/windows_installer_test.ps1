@@ -2,6 +2,16 @@
 param([Parameter(Mandatory)][string]$Installer)
 
 $ErrorActionPreference = 'Stop'
+$appId = '{365089C7-946D-4B84-9242-17FCC27C608E}_is1'
+$locations = @(
+    "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$appId",
+    "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$appId",
+    "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\$appId"
+)
+if (($locations | Where-Object { Test-Path -LiteralPath $_ }) -or
+    (Get-Process -Name 'turzx-dashboard' -ErrorAction SilentlyContinue)) {
+    throw 'Run this install/uninstall test on a fresh Windows profile or runner.'
+}
 $installerPath = (Resolve-Path -LiteralPath $Installer).Path
 $work = Join-Path ([System.IO.Path]::GetTempPath()) ('turzx-setup-test-' + [guid]::NewGuid().ToString('N'))
 

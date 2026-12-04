@@ -18,7 +18,9 @@ Close the manufacturer's application or any running Python dashboard before open
 - **Preview.** Select a theme to preview it with current readings. **Apply theme** sends it to the LCD. You can also launch with `--preview-only` to use the theme interface without opening USB serial. Use `--start-minimized` to start in the tray when available.
 - **Language.** Use **Display → Language** or **Écran → Langue** to switch between English and French. The app reloads the window and remembers your choice. On first launch, it uses the installer language or the system language for a portable build.
 
-Basic CPU, memory, disk, network and system telemetry runs natively on each platform. NVIDIA GPU readings use the driver's NVML library. Windows CPU temperature, package power and fan readings use the packaged LibreHardwareMonitor .NET Framework bridge and can require administrator privileges and the upstream PawnIO driver. Linux uses readable kernel `hwmon` and `powercap` attributes for extra CPU sensors. Unsupported or unavailable readings display **—**.
+Basic CPU, memory, disk, network and system telemetry runs natively on each platform. Use **Display → Graphics card** to select a detected NVIDIA, AMD or Intel adapter. The dashboard uses NVML for NVIDIA readings and LibreHardwareMonitor for vendor sensors on Windows. Linux uses the driver's readable DRM and `hwmon` attributes. The values available depend on the adapter and driver.
+
+On Windows, the sensor bridge looks for Intel package or core temperatures and AMD Tdie/Tctl readings supported by LibreHardwareMonitor. If PawnIO denies access, click **Enable CPU sensors** in the window and approve the Windows prompt. The dashboard restarts with administrator rights for that session. If the status says **PawnIO unavailable**, check the [PawnIO driver](https://github.com/namazso/PawnIO.Setup/releases). Linux reads CPU temperatures from kernel `hwmon` and package energy from `powercap` where available. Missing readings display **—**. The Windows sensor priorities follow [PMN-Manager's Waveshare agent](https://github.com/MaarekXL/PMN-Manager/tree/main/agent/windows-sensors).
 
 ## Import a theme
 

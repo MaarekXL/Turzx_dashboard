@@ -294,5 +294,29 @@
         <source>Preview · %1</source>
         <translation>Aperçu · %1</translation>
     </message>
+    <message>
+        <source>Enable CPU sensors</source>
+        <translation>Activer les capteurs CPU</translation>
+    </message>
+    <message>
+        <source>Graphics card</source>
+        <translation>Carte graphique</translation>
+    </message>
+    <message>
+        <source>CPU temperature: %1 °C</source>
+        <translation>Température CPU · %1 °C</translation>
+    </message>
+    <message>
+        <source>CPU temperature · administrator access required</source>
+        <translation>Température CPU · droits administrateur requis</translation>
+    </message>
+    <message>
+        <source>CPU temperature · PawnIO unavailable</source>
+        <translation>Température CPU · PawnIO indisponible</translation>
+    </message>
+    <message>
+        <source>CPU temperature unavailable</source>
+        <translation>Température CPU indisponible</translation>
+    </message>
 </context>
 </TS>
