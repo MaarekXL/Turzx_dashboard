@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=TURZX Dashboard
+Comment=Control and theme a TURZX 3.5-inch USB display
+Exec=turzx-dashboard
+Icon=io.github.maarekxl.TurzxDashboard
+Terminal=false
+Categories=System;Monitor;
+Keywords=TURZX;USB;hardware;sensors;dashboard;
