@@ -3,6 +3,7 @@
 #include "sensors.h"
 #include <QColor>
 #include <QImage>
+#include <QJsonObject>
 #include <QRect>
 
 struct Widget {
@@ -36,9 +37,22 @@ struct ThemeResult {
     QString error;
 };
 
+struct ThemeDraft {
+    Theme theme;
+    QJsonObject manifest;
+    QByteArray backgroundPng;
+    QSize sourceSize;
+};
+
+struct ThemeDraftResult {
+    ThemeDraft draft;
+    QString error;
+};
+
 using History = QHash<QString, QList<double>>;
 
 QList<Theme> loadThemes(const QString &themeDirectory);
 ThemeResult loadTheme(const QString &manifest);
-ThemeResult importTheme(const QString &filePath, const QString &themeDirectory);
+ThemeDraftResult previewTheme(const QString &filePath);
+ThemeResult saveTheme(const ThemeDraft &draft, const QString &themeDirectory);
 QImage renderTheme(const Theme &theme, const Snapshot &snapshot, const History &history, int orientation);

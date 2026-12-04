@@ -2,11 +2,13 @@
 #include "display.h"
 #include <QAction>
 #include <QApplication>
+#include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QDir>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
+#include <QFile>
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -19,9 +21,14 @@
 #include <QPushButton>
 #include <QSerialPortInfo>
 #include <QSettings>
+#include <QSaveFile>
+#include <QSet>
 #include <QSignalBlocker>
 #include <QSlider>
+#include <QSpinBox>
 #include <QSystemTrayIcon>
+#include <QTabWidget>
+#include <QTextBrowser>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -59,6 +66,22 @@ QLabel *heading(const QString &text)
     auto *label = new QLabel(text);
     label->setProperty("role", "section");
     return label;
+}
+
+History exampleHistory(const Theme &theme, const Snapshot &snapshot)
+{
+    History history;
+    for (const auto &widget : theme.widgets) {
+        if (widget.type != QStringLiteral("spark"))
+            continue;
+        const auto value = snapshot.numbers.value(widget.metric);
+        auto &series = history[widget.metric];
+        if (!series.isEmpty())
+            continue;
+        for (const double factor : {0.64, 0.81, 0.74, 0.92, 0.80, 1.0, 0.88, 1.0})
+            series.append(value * factor);
+    }
+    return history;
 }
 
 class Dropdown : public QComboBox
@@ -196,21 +219,28 @@ void Window::buildUi(const QString &language)
         QLabel[role="state"] { color: #a7bbb9; padding: 6px 10px;
             background: #1d2b31; border-radius: 7px; }
         QFrame#card { background: #172229; border: 1px solid #293943; border-radius: 12px; }
-        QPushButton, QComboBox, QDoubleSpinBox { background: #21323b; color: #e8f1ef;
+        QPushButton, QComboBox, QSpinBox, QDoubleSpinBox { background: #21323b; color: #e8f1ef;
             border: 1px solid #384d59; border-radius: 6px; padding: 6px 10px; min-height: 19px; }
+        QComboBox, QSpinBox, QDoubleSpinBox { padding-top: 3px; padding-bottom: 3px; min-height: 16px; }
         QComboBox { padding-right: 22px; }
         QComboBox::drop-down { width: 18px; border: 0; }
         QComboBox::down-arrow { image: none; }
         QComboBox QAbstractItemView { background: #21323b; color: #e8f1ef;
             selection-background-color: #37565f; selection-color: #ffffff; }
         QPushButton:hover { background: #2b414c; }
-        QPushButton:focus, QComboBox:focus, QDoubleSpinBox:focus { border-color: #7de9c4; }
+        QPushButton:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { border-color: #7de9c4; }
         QPushButton[primary="true"] { background: #7de9c4; color: #132926; border-color: #7de9c4;
             font-weight: 700; }
         QPushButton[primary="true"]:hover { background: #a3f4db; }
         QPushButton:disabled, QComboBox:disabled { background: #1b282e; color: #78868b; border-color: #2c3940; }
         QSlider::groove:horizontal { height: 4px; background: #3b535d; border-radius: 2px; }
         QSlider::handle:horizontal { background: #7de9c4; width: 14px; margin: -5px 0; border-radius: 7px; }
+        QCheckBox { color: #e8f1ef; }
+        QTabWidget::pane { border: 0; }
+        QTabBar::tab { background: #18262e; color: #a7bbb9; padding: 8px 18px;
+            border: 1px solid #293943; border-radius: 5px; margin-right: 4px; }
+        QTabBar::tab:selected { background: #21323b; color: #e8f1ef; border-color: #64ba9b; }
+        QTextBrowser { background: #172229; color: #e8f1ef; border: 1px solid #293943; border-radius: 10px; padding: 12px; }
     )"));
     root->setObjectName(QStringLiteral("dashboard"));
     auto *layout = new QVBoxLayout(root);
@@ -228,7 +258,11 @@ void Window::buildUi(const QString &language)
     header->addWidget(connectionLabel_);
     layout->addLayout(header);
 
-    auto *columns = new QHBoxLayout;
+    tabs_ = new QTabWidget;
+    tabs_->setObjectName(QStringLiteral("dashboardTabs"));
+    auto *dashboardPage = new QWidget;
+    auto *columns = new QHBoxLayout(dashboardPage);
+    columns->setContentsMargins(0, 10, 0, 0);
     columns->setSpacing(14);
     auto *screen = card();
     auto *screenLayout = new QVBoxLayout(screen);
@@ -280,12 +314,38 @@ void Window::buildUi(const QString &language)
     description_->setMinimumHeight(28);
     themeLayout->addWidget(description_);
     auto *themeActions = new QHBoxLayout;
-    auto *importButton = new QPushButton(tr("Import…"));
+    auto *importButton = new QPushButton(tr("Preview a file…"));
     applyButton_ = new QPushButton(tr("Apply theme"));
+    applyButton_->setObjectName(QStringLiteral("applyTheme"));
     applyButton_->setProperty("primary", true);
     themeActions->addWidget(importButton);
     themeActions->addWidget(applyButton_);
     themeLayout->addLayout(themeActions);
+    draftControls_ = new QWidget;
+    auto *draftLayout = new QVBoxLayout(draftControls_);
+    draftLayout->setContentsMargins(0, 5, 0, 0);
+    validationLabel_ = new QLabel;
+    validationLabel_->setTextFormat(Qt::PlainText);
+    validationLabel_->setWordWrap(true);
+    validationLabel_->setProperty("role", "muted");
+    validationLabel_->setObjectName(QStringLiteral("themeValidation"));
+    draftLayout->addWidget(validationLabel_);
+    demoPreview_ = new QCheckBox(tr("Use sample data"));
+    draftLayout->addWidget(demoPreview_);
+    auto *draftActions = new QHBoxLayout;
+    auto *saveDraft = new QPushButton(tr("Add to library"));
+    auto *discardDraft = new QPushButton(tr("Close preview"));
+    const int buttonHeight = saveDraft->fontMetrics().height() + 14;
+    saveDraft->setMinimumHeight(buttonHeight);
+    discardDraft->setMinimumHeight(buttonHeight);
+    draftActions->addWidget(saveDraft);
+    draftActions->addWidget(discardDraft);
+    draftLayout->addLayout(draftActions);
+    themeLayout->addWidget(draftControls_);
+    draftControls_->hide();
+    connect(saveDraft, &QPushButton::clicked, this, &Window::savePreview);
+    connect(discardDraft, &QPushButton::clicked, this, &Window::dismissPreview);
+    connect(demoPreview_, &QCheckBox::toggled, this, [this] { updateImages(); });
     controls->addWidget(theme);
 
     auto *device = card();
@@ -294,6 +354,7 @@ void Window::buildUi(const QString &language)
     deviceLayout->addWidget(heading(tr("Display")));
     auto *settings = new QFormLayout;
     settings->setLabelAlignment(Qt::AlignLeft);
+    settings->setVerticalSpacing(6);
     portPicker_ = new Dropdown;
     portPicker_->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     portPicker_->setMinimumContentsLength(9);
@@ -306,12 +367,19 @@ void Window::buildUi(const QString &language)
     settings->addRow(tr("Orientation"), orientation_);
     brightness_ = new QSlider(Qt::Horizontal);
     brightness_->setRange(0, REVA_MAX_BRIGHTNESS);
-    brightness_->setAccessibleName(tr("Brightness"));
-    brightnessLabel_ = new QLabel;
+    brightness_->setAccessibleName(tr("Screen brightness"));
+    brightness_->setToolTip(tr("The Rev A display supports settings from 0 to 50%."));
+    brightnessValue_ = new QSpinBox;
+    brightnessValue_->setObjectName(QStringLiteral("screenBrightness"));
+    brightnessValue_->setRange(0, REVA_MAX_BRIGHTNESS);
+    brightnessValue_->setKeyboardTracking(false);
+    brightnessValue_->setSuffix(tr(" %"));
+    brightnessValue_->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    brightnessValue_->setAccessibleName(tr("Screen brightness"));
     auto *slider = new QHBoxLayout;
     slider->addWidget(brightness_, 1);
-    slider->addWidget(brightnessLabel_);
-    settings->addRow(tr("Brightness"), slider);
+    slider->addWidget(brightnessValue_);
+    settings->addRow(tr("Screen brightness"), slider);
     period_ = new QDoubleSpinBox;
     period_->setRange(0.25, 10.0);
     period_->setSingleStep(0.25);
@@ -329,6 +397,10 @@ void Window::buildUi(const QString &language)
     gpuPicker_->addItem(tr("Automatic"), QString());
     gpuPicker_->setEnabled(false);
     settings->addRow(tr("Graphics card"), gpuPicker_);
+    const int fieldHeight = portPicker_->fontMetrics().height() + 10;
+    QWidget *const settingsFields[] = {portPicker_, orientation_, brightnessValue_, period_, languagePicker, gpuPicker_};
+    for (auto *field : settingsFields)
+        field->setMinimumHeight(fieldHeight);
     connect(gpuPicker_, &QComboBox::activated, this, [this](int index) {
         gpuKey_ = gpuPicker_->itemData(index).toString();
         applyGpuReading(snapshot_, gpuKey_);
@@ -359,15 +431,17 @@ void Window::buildUi(const QString &language)
     controls->addStretch();
 
     auto *controlColumn = new QWidget;
-    controlColumn->setFixedWidth(302);
+    controlColumn->setFixedWidth(330);
     controlColumn->setLayout(controls);
     columns->addWidget(controlColumn);
-    layout->addLayout(columns, 1);
-    resize(940, 545);
+    tabs_->addTab(dashboardPage, tr("Dashboard"));
+    tabs_->addTab(buildHelpPage(), tr("Help"));
+    layout->addWidget(tabs_, 1);
+    resize(980, 700);
 
-    connect(importButton, &QPushButton::clicked, this, &Window::importFromFile);
+    connect(importButton, &QPushButton::clicked, this, &Window::choosePreviewFile);
     connect(applyButton_, &QPushButton::clicked, this, [this] { activateTheme(themePicker_->currentIndex()); });
-    connect(themePicker_, &QComboBox::currentIndexChanged, this, [this] { updateImages(); });
+    connect(themePicker_, &QComboBox::currentIndexChanged, this, &Window::dismissPreview);
     connect(powerButton_, &QPushButton::clicked, this, [this] { setPower(!powered_); });
     connect(clearButton_, &QPushButton::clicked, this, [this] {
         paused_ = !paused_;
@@ -388,6 +462,8 @@ void Window::buildUi(const QString &language)
         updateImages(true);
         saveSettings();
     });
+    connect(brightness_, &QSlider::valueChanged, brightnessValue_, &QSpinBox::setValue);
+    connect(brightnessValue_, &QSpinBox::valueChanged, brightness_, &QSlider::setValue);
     connect(brightness_, &QSlider::valueChanged, this, [this] { configureDisplay(); saveSettings(); });
     connect(period_, &QDoubleSpinBox::valueChanged, this, [this](double value) {
         if (refresh_)
@@ -396,15 +472,65 @@ void Window::buildUi(const QString &language)
     });
 }
 
+QWidget *Window::buildHelpPage()
+{
+    auto *page = new QWidget;
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 10, 0, 0);
+    auto *help = new QTextBrowser;
+    const auto section = [](const QString &title, const QString &body) {
+        return QStringLiteral("<h2 style='color:#7de9c4;'>%1</h2><p>%2</p>").arg(title, body);
+    };
+    help->setHtml(section(tr("Use a PNG as a static theme"),
+        tr("Start with a 480 × 320 PNG in landscape. Other sizes are fitted without stretching. The background fills any unused edges. Use Preview a file to check the image at the screen’s resolution."))
+        + section(tr("Build a live theme with JSON"),
+        tr("Start from the example below. Give the theme a name and use version 1. To add a background, put its PNG in the same folder and set <code>background</code> to the filename. A theme can also use colors and widgets without a PNG."))
+        + section(tr("Place widgets on the screen"),
+        tr("<code>rect</code> is <code>[x, y, width, height]</code> in pixels, measured from the top left. Keep each widget within 480 × 320. Use <code>text</code> for a reading or a label, <code>bar</code> for a level, <code>spark</code> for a history, and <code>panel</code> for a frame. Common metrics are <code>clock</code>, <code>cpu_temp</code>, <code>gpu_temp</code>, <code>ram_percent</code> and <code>net_down</code>."))
+        + section(tr("Validate, preview and apply"),
+        tr("Open a PNG or JSON file in Preview a file. The app checks the layout, metrics and background before showing it. Switch on sample data to check readings even when a sensor is unavailable. Use Add to library to save the preview, then Apply theme to send it to the display.")));
+    layout->addWidget(help, 1);
+    auto *actions = new QHBoxLayout;
+    auto *example = new QPushButton(tr("Preview the example"));
+    example->setObjectName(QStringLiteral("previewExample"));
+    auto *save = new QPushButton(tr("Save the JSON example…"));
+    actions->addWidget(example);
+    actions->addWidget(save);
+    actions->addStretch();
+    layout->addLayout(actions);
+    connect(example, &QPushButton::clicked, this, [this] {
+        const QSignalBlocker blocker(demoPreview_);
+        demoPreview_->setChecked(true);
+        previewFile(QStringLiteral(":/theme-example.json"));
+    });
+    connect(save, &QPushButton::clicked, this, [this] {
+        const auto path = QFileDialog::getSaveFileName(this, tr("Save the JSON example"), QStringLiteral("turzx-example.json"),
+                                                        tr("JSON theme (*.json)"));
+        if (path.isEmpty())
+            return;
+        QFile source(QStringLiteral(":/theme-example.json"));
+        QSaveFile destination(path.endsWith(QStringLiteral(".json"), Qt::CaseInsensitive) ? path : path + QStringLiteral(".json"));
+        if (source.open(QIODevice::ReadOnly) && destination.open(QIODevice::WriteOnly)) {
+            const auto bytes = source.readAll();
+            if (destination.write(bytes) == bytes.size() && destination.commit())
+                return;
+        }
+        QMessageBox::warning(this, tr("Save the JSON example"), tr("The example could not be saved."));
+    });
+    return page;
+}
+
 void Window::loadSettings()
 {
     const QSignalBlocker blockPort(portPicker_);
     const QSignalBlocker blockOrientation(orientation_);
     const QSignalBlocker blockBrightness(brightness_);
+    const QSignalBlocker blockBrightnessValue(brightnessValue_);
     const QSignalBlocker blockPeriod(period_);
     powered_ = settings_->value(QStringLiteral("display/powered"), true).toBool();
     gpuKey_ = settings_->value(QStringLiteral("telemetry/gpu")).toString();
     brightness_->setValue(settings_->value(QStringLiteral("display/brightness"), 30).toInt());
+    brightnessValue_->setValue(brightness_->value());
     period_->setValue(settings_->value(QStringLiteral("display/refresh"), 1.0).toDouble());
     const auto port = settings_->value(QStringLiteral("display/port")).toString();
     const int orientation = settings_->value(QStringLiteral("display/orientation"), REVA_LANDSCAPE).toInt();
@@ -450,7 +576,7 @@ void Window::setupTray()
     menu->addAction(tr("Open dashboard"), this, &Window::openWindow);
     menu->addSeparator();
     powerAction_ = menu->addAction(QString(), this, [this] { setPower(!powered_); });
-    auto *levels = menu->addMenu(tr("Brightness"));
+    auto *levels = menu->addMenu(tr("Screen brightness"));
     for (const int value : {10, 20, 30, 40, 50}) {
         levels->addAction(tr("%1%").arg(value), this, [this, value] { brightness_->setValue(value); });
     }
@@ -495,6 +621,8 @@ void Window::activateTheme(int index)
 {
     if (index < 0 || index >= themes_.size())
         return;
+    draft_.reset();
+    draftControls_->hide();
     activeTheme_ = index;
     const bool wasPaused = paused_;
     paused_ = false;
@@ -506,21 +634,59 @@ void Window::activateTheme(int index)
     saveSettings();
 }
 
-void Window::importFromFile()
+void Window::choosePreviewFile()
 {
     const auto options = QLocale().language() == QLocale::system().language()
         ? QFileDialog::Options{} : QFileDialog::DontUseNativeDialog;
-    const QString file = QFileDialog::getOpenFileName(this, tr("Import a TURZX theme"), QString(),
+    const QString file = QFileDialog::getOpenFileName(this, tr("Preview a theme file"), QString(),
                                                        tr("Themes and images (*.json *.png)"), nullptr, options);
-    if (file.isEmpty())
+    if (!file.isEmpty())
+        previewFile(file);
+}
+
+void Window::previewFile(const QString &filePath)
+{
+    auto result = previewTheme(filePath);
+    if (!result.error.isEmpty()) {
+        QMessageBox::warning(this, tr("Theme validation failed"), result.error);
         return;
-    auto result = importTheme(file, themesDirectory_);
+    }
+    draft_ = std::move(result.draft);
+    const int count = int(draft_->theme.widgets.size());
+    QString details = count == 0 ? tr("Valid static image") : tr("Valid layout · %n widget(s)", nullptr, count);
+    const auto source = draft_->sourceSize;
+    const auto fitted = draft_->theme.artwork.size();
+    if (source.isValid()) {
+        details += QLatin1Char('\n') + (source == fitted
+            ? tr("PNG %1 × %2").arg(source.width()).arg(source.height())
+            : tr("PNG %1 × %2 → %3 × %4").arg(source.width()).arg(source.height()).arg(fitted.width()).arg(fitted.height()));
+    }
+    validationLabel_->setText(details);
+    draftControls_->show();
+    tabs_->setCurrentIndex(0);
+    updateImages();
+}
+
+void Window::savePreview()
+{
+    if (!draft_)
+        return;
+    auto result = saveTheme(*draft_, themesDirectory_);
     if (!result.error.isEmpty()) {
         QMessageBox::warning(this, tr("Theme import failed"), result.error);
         return;
     }
+    draft_.reset();
+    draftControls_->hide();
     themes_.append(std::move(result.theme));
     populateThemes(int(themes_.size()) - 1);
+    updateImages();
+}
+
+void Window::dismissPreview()
+{
+    draft_.reset();
+    draftControls_->hide();
     updateImages();
 }
 
@@ -561,7 +727,6 @@ void Window::setPower(bool enabled)
 
 void Window::configureDisplay()
 {
-    brightnessLabel_->setText(tr("%1%").arg(brightness_->value()));
     const auto powerText = powered_ ? tr("Turn screen off") : tr("Turn screen on");
     powerButton_->setText(powerText);
     powerButton_->setEnabled(!previewOnly_);
@@ -578,17 +743,20 @@ void Window::updateImages(bool forceFull)
     if (themes_.isEmpty() || themePicker_->currentIndex() < 0)
         return;
     const int selected = themePicker_->currentIndex();
-    const auto &candidate = themes_.at(selected);
+    const auto &candidate = draft_ ? draft_->theme : themes_.at(selected);
     const int orientation = orientation_->currentData().toInt();
-    const auto frame = renderTheme(candidate, snapshot_, history_, orientation);
+    const bool sample = draft_ && demoPreview_->isChecked();
+    const auto demo = sample ? Sensors::demo() : Snapshot();
+    const auto frame = renderTheme(candidate, sample ? demo : snapshot_,
+                                   sample ? exampleHistory(candidate, demo) : history_, orientation);
     preview_->setFrame(frame);
     description_->setText(candidate.byline);
     const auto activeName = themes_.at(activeTheme_).name;
-    activeLabel_->setText(activeTheme_ == selected ? tr("Active · %1").arg(activeName)
+    activeLabel_->setText(!draft_ && activeTheme_ == selected ? tr("Active · %1").arg(activeName)
                                                    : tr("Preview · %1").arg(candidate.name));
-    applyButton_->setEnabled(activeTheme_ != selected);
+    applyButton_->setEnabled(!draft_ && activeTheme_ != selected);
     if (!previewOnly_ && haveSample_) {
-        const auto output = activeTheme_ == selected ? frame
+        const auto output = !draft_ && activeTheme_ == selected ? frame
                                                     : renderTheme(themes_.at(activeTheme_), snapshot_, history_, orientation);
         emit frameReady(output, forceFull);
     }
@@ -601,20 +769,24 @@ void Window::readSample(const Snapshot &snapshot)
     snapshot_ = snapshot;
     applyGpuReading(snapshot_, gpuKey_);
     updateSensorControls();
-    QHash<QString, bool> used;
-    for (const auto &theme : themes_) {
+    QSet<QString> used;
+    const auto collectHistoryMetrics = [&used](const Theme &theme) {
         for (const auto &widget : theme.widgets) {
             if (widget.type == QStringLiteral("spark"))
-                used.insert(widget.metric, true);
+                used.insert(widget.metric);
         }
-    }
-    for (auto it = used.cbegin(); it != used.cend(); ++it) {
-        const auto value = snapshot_.numbers.constFind(it.key());
+    };
+    for (const auto &theme : themes_)
+        collectHistoryMetrics(theme);
+    if (draft_)
+        collectHistoryMetrics(draft_->theme);
+    for (const auto &metric : used) {
+        const auto value = snapshot_.numbers.constFind(metric);
         if (value == snapshot_.numbers.cend()) {
-            history_.remove(it.key());
+            history_.remove(metric);
             continue;
         }
-        auto &samples = history_[it.key()];
+        auto &samples = history_[metric];
         if (samples.size() == 24)
             samples.removeFirst();
         samples.append(value.value());

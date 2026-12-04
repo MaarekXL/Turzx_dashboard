@@ -6,12 +6,16 @@
 #include <QComboBox>
 #include <QDir>
 #include <QFile>
+#include <QLabel>
 #include <QLibraryInfo>
 #include <QLocale>
 #include <QLockFile>
 #include <QMessageBox>
+#include <QPushButton>
 #include <QSettings>
+#include <QSpinBox>
 #include <QStandardPaths>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTranslator>
 #include <algorithm>
@@ -131,11 +135,24 @@ int selfTest(QApplication &app, const QString &language, const QString &expected
     valid.write(R"({"version":1,"name":"Test","background":"Imported.png","widgets":[{"type":"text","metric":"clock","rect":[10,10,90,20]}]})");
     valid.close();
     const auto png = storage.filePath(QStringLiteral("Imported.png"));
-    if (!test(previous.save(png), "save test artwork")
-        || !test(!importTheme(invalid.fileName(), path).error.isEmpty(), "reject malformed layout")
-        || !test(importTheme(png, path).error.isEmpty(), "import and save a PNG theme")
-        || !test(importTheme(valid.fileName(), path).error.isEmpty(), "import JSON and its sidecar PNG")
-        || !test(loadThemes(path).size() == 5, "load imported themes from disk"))
+    if (!test(previous.scaled(800, 800).save(png), "save test artwork")
+        || !test(!previewTheme(invalid.fileName()).error.isEmpty(), "reject widgets outside the canvas"))
+        return 1;
+    const auto pngDraft = previewTheme(png);
+    const auto jsonDraft = previewTheme(valid.fileName());
+    if (!test(pngDraft.error.isEmpty() && pngDraft.draft.sourceSize == QSize(800, 800)
+              && pngDraft.draft.theme.artwork.size() == QSize(320, 320), "preview PNG and preserve its aspect ratio")
+        || !test(jsonDraft.error.isEmpty() && jsonDraft.draft.theme.widgets.size() == 1
+                 && !jsonDraft.draft.theme.artwork.isNull(), "preview JSON and its sidecar PNG")
+        || !test(loadThemes(path).size() == 3, "preview leaves the theme library untouched")
+        || !test(QFile::remove(png), "remove original test PNG after preview"))
+        return 1;
+    const auto savedPng = saveTheme(pngDraft.draft, path);
+    const auto savedJson = saveTheme(jsonDraft.draft, path);
+    if (!test(savedPng.error.isEmpty() && savedPng.theme.artwork == pngDraft.draft.theme.artwork
+              && savedJson.error.isEmpty() && savedJson.theme.artwork == jsonDraft.draft.theme.artwork,
+              "save the validated artwork even after the original file has been removed")
+        || !test(loadThemes(path).size() == 5, "load confirmed themes from disk"))
         return 1;
 
     Window window(storage.path(), language, true, true);
@@ -144,6 +161,26 @@ int selfTest(QApplication &app, const QString &language, const QString &expected
     const auto *languagePicker = window.findChild<QComboBox *>(QStringLiteral("interfaceLanguage"));
     if (!test(languagePicker && languagePicker->currentData().toString() == language,
               "language selector displays the effective language"))
+        return 1;
+    auto *tabs = window.findChild<QTabWidget *>(QStringLiteral("dashboardTabs"));
+    const auto *brightness = window.findChild<QSpinBox *>(QStringLiteral("screenBrightness"));
+    auto *example = window.findChild<QPushButton *>(QStringLiteral("previewExample"));
+    const auto *validation = window.findChild<QLabel *>(QStringLiteral("themeValidation"));
+    const auto *apply = window.findChild<QPushButton *>(QStringLiteral("applyTheme"));
+    if (!test(tabs && tabs->count() == 2 && tabs->tabText(1) == (french ? QStringLiteral("Aide") : QStringLiteral("Help")),
+              "help tab is localized")
+        || !test(brightness && brightness->minimum() == 0 && brightness->maximum() == REVA_MAX_BRIGHTNESS
+                 && brightness->accessibleName() == (french ? QStringLiteral("Luminosité de l’écran")
+                                                           : QStringLiteral("Screen brightness")),
+                 "localized brightness input uses the device range")
+        || !test(example && validation && apply, "interactive theme tutorial"))
+        return 1;
+    tabs->setCurrentIndex(1);
+    example->click();
+    app.processEvents();
+    if (!test(tabs->currentIndex() == 0 && validation->isVisible() && !validation->text().isEmpty()
+              && !apply->isEnabled() && loadThemes(path).size() == 5,
+              "tutorial stages an example without applying or saving it"))
         return 1;
     const auto capture = qEnvironmentVariable("TURZX_TEST_SCREENSHOT");
     if (!capture.isEmpty() && !test(window.grab().save(capture), "save window screenshot"))

@@ -13,6 +13,7 @@ import tty
 ORIENTATION = bytes.fromhex("00 00 00 00 00 79 66 01 e0 01 40 00 00 00 00 00")
 PORTRAIT = bytes.fromhex("00 00 00 00 00 79 64 01 40 01 e0 00 00 00 00 00")
 BRIGHTNESS = bytes.fromhex("2c 80 00 00 00 6e")
+BRIGHTNESS_45 = bytes.fromhex("23 00 00 00 00 6e")
 FULL_FRAME = bytes.fromhex("00 00 07 7d 3f c5")
 PATCH = bytes.fromhex("77 d3 f7 7d 3f c5")
 RED = bytes.fromhex("00 f8")
@@ -59,6 +60,8 @@ def run():
         os.write(master, bytes([1, 1, 1]))
         os.write(master, bytes([1, 1, 1]))
         expect(master, ORIENTATION + BRIGHTNESS + command(109) + red_frame, "initialize and display")
+        send(b"B")
+        expect(master, BRIGHTNESS_45, "live brightness adjustment")
         send(b"0")
         expect(master, command(108), "screen off")
         if select.select([master], [], [], 0.1)[0]:
@@ -75,7 +78,7 @@ def run():
         expect(master, command(101), "reset")
         expect(master, b"E" * 6, "reconnect after reset", timeout=8)
         os.write(master, bytes([1] * 6))
-        expect(master, ORIENTATION + BRIGHTNESS + command(109) + changed_frame, "restore after reconnect")
+        expect(master, ORIENTATION + BRIGHTNESS_45 + command(109) + changed_frame, "restore after reconnect")
         send(b"Q")
         if process.wait(timeout=3):
             raise AssertionError("Serial test driver did not exit cleanly")

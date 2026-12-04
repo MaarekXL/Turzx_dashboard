@@ -1,5 +1,6 @@
 #include "themes.h"
 #include "reva.h"
+#include <QBuffer>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
@@ -27,26 +28,28 @@ QColor color(const QJsonObject &object, const QString &key, const QColor &fallba
     return result.isValid() ? result : fallback;
 }
 
-QImage readPng(const QString &path)
+QByteArray readLimitedFile(const QString &path, qint64 limit)
 {
-    if (QFileInfo(path).size() > maxPngBytes)
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly) || file.size() > limit)
         return {};
-    QImageReader reader(path, "png");
-    const auto size = reader.size();
+    const auto bytes = file.read(limit + 1);
+    return bytes.size() <= limit ? bytes : QByteArray();
+}
+
+QImage readPng(const QByteArray &png, QSize &size)
+{
+    QBuffer buffer;
+    buffer.setData(png);
+    buffer.open(QIODevice::ReadOnly);
+    QImageReader reader(&buffer, "png");
+    size = reader.size();
     if (!size.isValid() || size.width() > 4096 || size.height() > 4096)
         return {};
     const auto source = reader.read();
     if (source.isNull() || source.size() == canvasSize)
         return source;
     return source.scaled(canvasSize, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-}
-
-QJsonObject readManifest(const QString &path)
-{
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly) || file.size() > maxManifestBytes)
-        return {};
-    return QJsonDocument::fromJson(file.readAll()).object();
 }
 
 QRect bounds(const QJsonObject &object)
@@ -193,16 +196,63 @@ void drawWidget(QPainter &painter, const Theme &theme, const Widget &widget,
     }
     painter.restore();
 }
+
+QString validateWidget(const Widget &widget, const QJsonObject &data, int number)
+{
+    static const Snapshot metrics = Sensors::demo();
+    const bool graph = widget.type == QStringLiteral("bar") || widget.type == QStringLiteral("spark");
+    if (graph && !metrics.numbers.contains(widget.metric))
+        return QCoreApplication::translate("Theme", "Widget %1 needs a known numeric metric.").arg(number);
+    if (widget.type == QStringLiteral("text")) {
+        if (!widget.metric.isEmpty() && !metrics.numbers.contains(widget.metric) && !metrics.text.contains(widget.metric))
+            return QCoreApplication::translate("Theme", "Widget %1 uses an unknown metric: %2.")
+                .arg(number).arg(widget.metric);
+        if (widget.metric.isEmpty() && widget.value.isEmpty() && widget.label.isEmpty())
+            return QCoreApplication::translate("Theme", "Widget %1 needs a metric, value or label.").arg(number);
+    }
+    const auto size = data.value(QStringLiteral("size"));
+    const auto precision = data.value(QStringLiteral("precision"));
+    const auto maximum = data.value(QStringLiteral("max"));
+    const auto tint = data.value(QStringLiteral("color"));
+    if ((!size.isUndefined() && (size.toInt(-1) < 6 || size.toInt() > 80))
+        || (!precision.isUndefined() && (precision.toInt(-1) < 0 || precision.toInt() > 3))
+        || (!maximum.isUndefined() && maximum.toDouble() <= 0)
+        || (!tint.isUndefined() && !QColor(tint.toString()).isValid()))
+        return QCoreApplication::translate("Theme", "Widget %1 has an invalid color, size, precision or maximum.").arg(number);
+    return {};
 }
 
-ThemeResult loadTheme(const QString &manifest)
+ThemeDraftResult parseTheme(const QString &path, bool validate)
 {
-    const auto object = readManifest(manifest);
+    const QFileInfo file(path);
+    const auto extension = file.suffix().toLower();
+    const bool png = extension == QStringLiteral("png");
+    if (validate && !png && extension != QStringLiteral("json"))
+        return {{}, QCoreApplication::translate("Theme", "Choose a PNG image or a JSON theme.")};
+
+    QJsonObject object;
+    if (png) {
+        object = {{QStringLiteral("version"), 1}, {QStringLiteral("name"), file.completeBaseName().left(80)}};
+    } else {
+        const auto json = readLimitedFile(path, validate ? maxManifestBytes : 4 * maxManifestBytes);
+        QJsonParseError error{};
+        const auto document = QJsonDocument::fromJson(json, &error);
+        if (!document.isObject()) {
+            if (validate && !json.isEmpty() && error.error != QJsonParseError::NoError) {
+                const auto line = json.left(error.offset).count('\n') + 1;
+                return {{}, QCoreApplication::translate("Theme", "Invalid JSON near line %1. Check commas, quotes and brackets.").arg(line)};
+            }
+            return {{}, QCoreApplication::translate("Theme", "Open a JSON object in a file no larger than 128 KiB.")};
+        }
+        object = document.object();
+    }
+
     const auto name = object.value(QStringLiteral("name")).toString().trimmed();
     if (object.value(QStringLiteral("version")).toInt() != 1 || name.isEmpty() || name.size() > 80)
         return {{}, QCoreApplication::translate("Theme", "Expected a version 1 theme and a name of up to 80 characters.")};
-    Theme theme;
-    theme.id = QFileInfo(manifest).completeBaseName();
+    ThemeDraft draft;
+    auto &theme = draft.theme;
+    theme.id = file.completeBaseName();
     theme.name = name;
     theme.byline = object.value(QStringLiteral("description")).toString().left(160);
     if (QLocale().language() == QLocale::French) {
@@ -216,17 +266,30 @@ ThemeResult loadTheme(const QString &manifest)
     theme.accent = color(object, QStringLiteral("accent"), QColor("#56e7bc"));
     theme.text = color(object, QStringLiteral("textColor"), QColor("#e6ebe7"));
 
-    const auto background = object.value(QStringLiteral("background")).toString();
-    if (!background.isEmpty()) {
-        if (QFileInfo(background).fileName() != background || background.contains(QLatin1Char('\\'))
-            || !background.endsWith(QStringLiteral(".png"), Qt::CaseInsensitive))
+    const auto backgroundProperty = object.value(QStringLiteral("background"));
+    const auto background = backgroundProperty.toString();
+    if (validate && !backgroundProperty.isUndefined() && !backgroundProperty.isString())
+        return {{}, QCoreApplication::translate("Theme", "The background must be a PNG beside the theme file.")};
+    if (png || !background.isEmpty()) {
+        if (!png && (QFileInfo(background).fileName() != background || background.contains(QLatin1Char('\\'))
+            || background.contains(QLatin1Char(':'))
+            || background.contains(QLatin1Char('/'))
+            || !background.endsWith(QStringLiteral(".png"), Qt::CaseInsensitive)))
             return {{}, QCoreApplication::translate("Theme", "The background must be a PNG beside the theme file.")};
-        const QFileInfo file(QFileInfo(manifest).dir().filePath(background));
-        if (file.isSymLink() || (theme.artwork = readPng(file.filePath())).isNull())
+        const QFileInfo image(png ? path : file.dir().filePath(background));
+        if (png || !image.isSymLink())
+            draft.backgroundPng = readLimitedFile(image.filePath(), maxPngBytes);
+        theme.artwork = readPng(draft.backgroundPng, draft.sourceSize);
+        if (theme.artwork.isNull() && png)
+            return {{}, QCoreApplication::translate("Theme", "The selected file is not a supported PNG.")};
+        if (theme.artwork.isNull())
             return {{}, QCoreApplication::translate("Theme", "The theme background could not be read as a supported PNG.")};
     }
 
-    const auto widgets = object.value(QStringLiteral("widgets")).toArray();
+    const auto widgetsProperty = object.value(QStringLiteral("widgets"));
+    if (validate && !widgetsProperty.isUndefined() && !widgetsProperty.isArray())
+        return {{}, QCoreApplication::translate("Theme", "The widgets field must be a JSON array.")};
+    const auto widgets = widgetsProperty.toArray();
     if (widgets.size() > 160 || (widgets.isEmpty() && theme.artwork.isNull()))
         return {{}, QCoreApplication::translate("Theme", "Provide a background or between 1 and 160 widgets.")};
     for (const auto &value : widgets) {
@@ -246,9 +309,27 @@ ThemeResult loadTheme(const QString &manifest)
         widget.precision = qBound(0, data.value(QStringLiteral("precision")).toInt(), 3);
         widget.maximum = qMax(0.01, data.value(QStringLiteral("max")).toDouble(100));
         widget.color = color(data, QStringLiteral("color"), {});
+        if (validate) {
+            const auto error = validateWidget(widget, data, int(theme.widgets.size()) + 1);
+            if (!error.isEmpty())
+                return {{}, error};
+        }
         theme.widgets.append(widget);
     }
-    return {theme, {}};
+    draft.manifest = object;
+    return {std::move(draft), {}};
+}
+}
+
+ThemeResult loadTheme(const QString &manifest)
+{
+    auto result = parseTheme(manifest, false);
+    return {std::move(result.draft.theme), std::move(result.error)};
+}
+
+ThemeDraftResult previewTheme(const QString &filePath)
+{
+    return parseTheme(filePath, true);
 }
 
 QList<Theme> loadThemes(const QString &themeDirectory)
@@ -270,50 +351,34 @@ QList<Theme> loadThemes(const QString &themeDirectory)
     return themes;
 }
 
-ThemeResult importTheme(const QString &filePath, const QString &themeDirectory)
+ThemeResult saveTheme(const ThemeDraft &draft, const QString &themeDirectory)
 {
-    QJsonObject manifest;
-    const QFileInfo source(filePath);
-    QString imagePath;
-    if (source.suffix().compare(QStringLiteral("png"), Qt::CaseInsensitive) == 0) {
-        if (readPng(filePath).isNull())
-            return {{}, QCoreApplication::translate("Theme", "The selected file is not a supported PNG.")};
-        manifest = {{QStringLiteral("version"), 1}, {QStringLiteral("name"), source.completeBaseName().left(80)}};
-        imagePath = filePath;
-    } else {
-        const auto parsed = loadTheme(filePath);
-        if (!parsed.error.isEmpty())
-            return parsed;
-        manifest = readManifest(filePath);
-        const auto name = manifest.value(QStringLiteral("background")).toString();
-        if (!name.isEmpty())
-            imagePath = source.dir().filePath(name);
-    }
-
     if (!QDir().mkpath(themeDirectory))
         return {{}, QCoreApplication::translate("Theme", "Could not create the themes directory.")};
     QDir directory(themeDirectory);
     QTemporaryDir stage(directory.filePath(QStringLiteral(".import-XXXXXX")));
     if (!stage.isValid())
         return {{}, QCoreApplication::translate("Theme", "Could not start the theme import.")};
-    if (!imagePath.isEmpty()) {
-        if (!QFile::copy(imagePath, stage.filePath(QStringLiteral("background.png"))))
+    auto manifest = draft.manifest;
+    if (!draft.backgroundPng.isEmpty()) {
+        QFile background(stage.filePath(QStringLiteral("background.png")));
+        if (!background.open(QIODevice::WriteOnly)
+            || background.write(draft.backgroundPng) != draft.backgroundPng.size()
+            || !background.flush())
             return {{}, QCoreApplication::translate("Theme", "Could not copy the theme background.")};
         manifest.insert(QStringLiteral("background"), QStringLiteral("background.png"));
     }
     const auto manifestPath = stage.filePath(QStringLiteral("theme.json"));
     QFile destination(manifestPath);
-    const auto json = QJsonDocument(manifest).toJson();
+    const auto json = QJsonDocument(manifest).toJson(QJsonDocument::Compact);
     if (!destination.open(QIODevice::WriteOnly) || destination.write(json) != json.size() || !destination.flush())
         return {{}, QCoreApplication::translate("Theme", "Could not write the theme manifest.")};
     destination.close();
-    auto result = loadTheme(manifestPath);
-    if (!result.error.isEmpty())
-        return result;
-    result.theme.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    if (!directory.rename(stage.path(), directory.filePath(result.theme.id)))
+    auto theme = draft.theme;
+    theme.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    if (!directory.rename(stage.path(), directory.filePath(theme.id)))
         return {{}, QCoreApplication::translate("Theme", "Could not finish saving the imported theme.")};
-    return result;
+    return {std::move(theme), {}};
 }
 
 QImage renderTheme(const Theme &theme, const Snapshot &snapshot, const History &history, int orientation)
