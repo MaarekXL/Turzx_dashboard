@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(TurzxDashboard VERSION 1.2.0 LANGUAGES C CXX)
+project(TurzxDashboard VERSION 1.2.1 LANGUAGES C CXX)
 
 include(CTest)
 include(GNUInstallDirs)
@@ -30,7 +30,7 @@ if(MSVC)
     target_compile_options(turzx-dashboard PRIVATE /utf-8)
 endif()
 if(WIN32)
-    target_sources(turzx-dashboard PRIVATE desktop/windows/app.rc)
+    target_sources(turzx-dashboard PRIVATE desktop/windows/app.rc desktop/windows/elevation.h)
     target_include_directories(turzx-dashboard PRIVATE desktop/assets)
     target_compile_definitions(turzx-dashboard PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN
         _WIN32_WINNT=0x0601)

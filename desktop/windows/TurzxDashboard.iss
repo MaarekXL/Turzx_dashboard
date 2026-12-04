@@ -1,4 +1,4 @@
-#ifndef StageDir
+﻿#ifndef StageDir
   #error Pass /DStageDir with the absolute path to the staged CMake installation.
 #endif
 #ifndef OutputFolder
@@ -40,8 +40,13 @@ Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 [CustomMessages]
 en.LaunchApp=Open TURZX Dashboard
 fr.LaunchApp=Ouvrir TURZX Dashboard
+en.HardwareSensors=CPU sensors
+fr.HardwareSensors=Capteurs du processeur
+en.AdminLaunch=Run TURZX with administrator privileges (recommended)
+fr.AdminLaunch=Lancer TURZX avec les droits administrateur (recommandé)
 
 [Tasks]
+Name: "adminlaunch"; Description: "{cm:AdminLaunch}"; GroupDescription: "{cm:HardwareSensors}"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
@@ -49,6 +54,7 @@ Source: "{#StageDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs c
 
 [INI]
 Filename: "{app}\bin\setup-language.ini"; Section: "General"; Key: "language"; String: "{language}"
+Filename: "{app}\bin\setup-language.ini"; Section: "General"; Key: "adminLaunch"; String: "{code:AdminLaunchSetting}"
 
 [Icons]
 Name: "{autoprograms}\TURZX Dashboard"; Filename: "{app}\bin\turzx-dashboard.exe"
@@ -59,3 +65,12 @@ Filename: "{app}\bin\turzx-dashboard.exe"; Description: "{cm:LaunchApp}"; Flags:
 
 [UninstallDelete]
 Type: files; Name: "{app}\bin\setup-language.ini"
+
+[Code]
+function AdminLaunchSetting(Param: String): String;
+begin
+  if WizardIsTaskSelected('adminlaunch') then
+    Result := '1'
+  else
+    Result := '0';
+end;
